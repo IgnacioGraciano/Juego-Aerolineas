@@ -68,6 +68,8 @@ E.ENG = (() => {
     E.EV.daily(G);
     ENG.reputation(G);
     ENG.solvency(G);
+    ENG.achievements(G);
+    if (E.MIS) E.MIS.check(G);
     if (U.weekday(G.t) === 1) ENG.weekly(G);
     const mi = U.year(G.t) * 12 + U.month(G.t);
     if (mi !== G.lastMonth) { G.lastMonth = mi; ENG.monthly(G); }
@@ -123,8 +125,6 @@ E.ENG = (() => {
     if (G.fin.hist.length > 240) G.fin.hist.shift();
     G.fin.cur = E.newLedger();
     G.fleet.forEach(a => { a.mhist.push(a.mo); if (a.mhist.length > 12) a.mhist.shift(); a.mo = { fl: 0, pax: 0, rev: 0, cost: 0 }; });
-    // logros
-    E.ACH.forEach(a => { if (!G.stats.ach[a.id]) { let ok = false; try { ok = a.f(G); } catch (e) { } if (ok) { G.stats.ach[a.id] = G.t; E.X.inbox(G, 'Logro: ' + a.n, a.d, 'good'); E.bus.emit('achievement', a); } } });
     // objetivos de escenario
     const scn = E.SCN[G.scn];
     if (scn && scn.goals.length && !G.won) {
@@ -134,6 +134,11 @@ E.ENG = (() => {
     }
     E.bus.emit('month', G);
     if (U.month(G.t) === 0 && G.fin.hist.length >= 3) E.bus.emit('year', U.year(G.t) - 1);
+  };
+
+  // logros: se revisan a diario para que el festejo llegue enseguida
+  ENG.achievements = (G) => {
+    E.ACH.forEach(a => { if (!G.stats.ach[a.id]) { let ok = false; try { ok = a.f(G); } catch (e) { } if (ok) { G.stats.ach[a.id] = G.t; E.X.inbox(G, 'Logro: ' + a.n, a.d, 'good'); E.bus.emit('achievement', a); } } });
   };
 
   ENG.research = (G) => {

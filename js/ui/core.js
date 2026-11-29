@@ -88,11 +88,24 @@ E.UI = (() => {
   UI.bar = (v, cls = '', thin) => `<div class="bar ${cls} ${thin ? 'thin' : ''}"><i style="width:${U.clamp(v, 0, 1) * 100}%"></i></div>`;
   UI.chip = (t, cls = '') => `<span class="chip ${cls}">${t}</span>`;
   UI.stars = (rep) => { const s = rep / 20; let o = ''; for (let i = 1; i <= 5; i++) o += s >= i - 0.25 ? '★' : s >= i - 0.75 ? '⯪' : '☆'; return `<span class="stars">${o}</span>`; };
-  UI.seg = (name, opts, cur, extra = '') => `<div class="seg ${extra}">${opts.map(o => `<button data-a="${name}" data-v="${o.v}" class="${String(o.v) === String(cur) ? 'on' : ''}" ${o.dis ? 'disabled' : ''} title="${U.esc(o.tip || '')}">${o.l}</button>`).join('')}</div>`;
+  // las opciones deshabilitadas siguen siendo tocables para explicar el motivo (en táctil no hay tooltips)
+  UI.seg = (name, opts, cur, extra = '') => `<div class="seg ${extra}">${opts.map(o => `<button data-a="${name}" data-v="${o.v}" class="${String(o.v) === String(cur) ? 'on' : ''}${o.dis ? ' dis' : ''}" ${o.dis ? 'aria-disabled="true"' : ''} title="${U.esc(o.tip || '')}">${o.l}</button>`).join('')}</div>`;
   UI.toggle = (name, on, data = '') => `<label class="toggle"><input type="checkbox" data-in="${name}" ${data} ${on ? 'checked' : ''}><span></span></label>`;
   UI.tabs = (name, list, cur) => `<div class="tabs">${list.map(t => `<button data-a="${name}" data-v="${t.v}" class="${t.v === cur ? 'on' : ''}">${t.l}</button>`).join('')}</div>`;
   UI.wx = (w) => `<span class="wx ${w.k === 'clear' ? 'muted' : w.k === 'fog' || w.k === 'storm' || w.k === 'cyclone' ? 'warn' : ''}">${UI.icon(E.W.ICON[w.k])}${E.W.LABEL[w.k]}</span>`;
-  UI.range = (name, min, max, step, val, data = '') => `<input type="range" data-in="${name}" min="${min}" max="${max}" step="${step}" value="${val}" ${data} style="--p:${(val - min) / (max - min) * 100}%">`;
+  // slider con botones − / + para ajustes precisos con el pulgar
+  UI.range = (name, min, max, step, val, data = '') => `<div class="rng"><button class="rs" data-a="rangeStep" data-d="-1" aria-label="Menos">${UI.icon('minus')}</button><input type="range" data-in="${name}" min="${min}" max="${max}" step="${step}" value="${val}" ${data} style="--p:${(val - min) / (max - min) * 100}%"><button class="rs" data-a="rangeStep" data-d="1" aria-label="Más">${UI.icon('plus')}</button></div>`;
+  UI.row = (el) => el.closest('.slider-row') || el.parentElement.parentElement;
+  E.A.rangeStep = (d, el) => {
+    const inp = el.parentElement.querySelector('input[type=range]'); if (!inp) return;
+    const min = +inp.min, max = +inp.max, step = +inp.step || 1;
+    const inc = step * Math.max(1, Math.round((max - min) / step / 40));
+    const v = U.clamp(Math.round((+inp.value + inc * +d.d) / step) * step, min, max);
+    if (v === +inp.value) return;
+    inp.value = String(+v.toFixed(6));
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  };
 
   /* ---------- hoja (sheet) ---------- */
   const sheet = () => UI.$('#sheet');
@@ -115,17 +128,30 @@ E.UI = (() => {
   UI.back = () => { if (UI.stack.length > 1) { UI.stack.pop(); UI.render(true); } else UI.close(); };
   UI.close = () => {
     UI.stack = [];
-    const s = sheet(); s.classList.remove('open'); s.setAttribute('aria-hidden', 'true');
+    const s = sheet(); s.classList.remove('open', 'half'); s.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('sheet-open');
+    UI.insets();
     E.MAP.preview = null; E.MAP.highlight = null;
     E.bus.emit('view', null);
   };
   UI.isOpen = () => UI.stack.length > 0;
+  UI.mobile = () => window.innerWidth < 960;
+  // ¿la hoja tapa el mapa por completo? (en celular, salvo las vistas de media altura)
+  UI.covers = () => UI.isOpen() && UI.mobile() && !(E.V[UI.current().view] || {}).half;
+  // zona visible del mapa para centrar rutas y aeropuertos
+  UI.insets = () => {
+    const hud = UI.$('#hud'), top = hud ? hud.getBoundingClientRect().bottom : 0;
+    let bottom = 0;
+    if (UI.isOpen() && UI.mobile()) bottom = UI.covers() ? 0 : sheet().getBoundingClientRect().height;
+    E.MAP.setInsets && E.MAP.setInsets(top, bottom);
+  };
   UI.render = (scrollTop) => {
     const top = UI.current(); if (!top || !E.G) return;
     const v = E.V[top.view];
     const s = sheet();
     s.classList.toggle('wide', !!v.wide);
+    s.classList.toggle('half', !!v.half);
+    UI.insets();
     let html = '';
     try { html = v.render(top.params || {}); } catch (e) { console.error(e); html = `<div class="note bad">Error al mostrar la vista: ${U.esc(e.message)}</div>`; }
     const title = typeof v.title === 'function' ? v.title(top.params || {}) : v.title;
@@ -168,7 +194,8 @@ E.UI = (() => {
     bg.className = 'modal-bg';
     bg.innerHTML = `<div class="modal ${o.cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
     UI.$('#modals').appendChild(bg);
-    const m = { el: bg, box: bg.firstChild, sticky: !!o.sticky, close: () => { bg.remove(); UI.modals = UI.modals.filter(x => x !== m); if (o.onClose) o.onClose(); E.bus.emit('modal:close'); } };
+    const m = { el: bg, box: bg.firstChild, sticky: !!o.sticky, close: () => { bg.remove(); UI.modals = UI.modals.filter(x => x !== m); document.body.classList.toggle('modal-open', UI.modals.length > 0); if (o.onClose) o.onClose(); E.bus.emit('modal:close'); } };
+    document.body.classList.add('modal-open');
     if (!o.sticky) bg.addEventListener('click', e => { if (e.target === bg) m.close(); });
     UI.modals.push(m);
     return m;
@@ -182,7 +209,7 @@ E.UI = (() => {
   UI.prompt = (title, value, ok = 'Guardar') => new Promise(res => {
     const m = UI.modal(`<h2>${title}</h2><input class="input mt12" id="promptIn" value="${U.esc(value || '')}" maxlength="40"><div class="btns mt16" style="justify-content:flex-end"><button class="btn ghost" data-a="mClose">Cancelar</button><button class="btn primary" id="promptOk">${ok}</button></div>`, { onClose: () => res(null) });
     const inp = m.box.querySelector('#promptIn'); setTimeout(() => inp.focus(), 50);
-    const done = () => { const v = inp.value; m.el.remove(); UI.modals = UI.modals.filter(x => x !== m); res(v); };
+    const done = () => { const v = inp.value; m.el.remove(); UI.modals = UI.modals.filter(x => x !== m); document.body.classList.toggle('modal-open', UI.modals.length > 0); res(v); };
     m.box.querySelector('#promptOk').onclick = done;
     inp.onkeydown = e => { if (e.key === 'Enter') done(); };
   });
@@ -258,6 +285,7 @@ E.UI = (() => {
   document.addEventListener('click', ev => {
     const el = ev.target.closest('[data-a]');
     if (!el) return;
+    if (el.getAttribute('aria-disabled') === 'true') { ev.preventDefault(); UI.toast(el.title || 'No disponible por ahora', 'warn', 'lock'); return; }
     const fn = E.A[el.dataset.a];
     if (!fn) { console.warn('acción desconocida', el.dataset.a); return; }
     ev.preventDefault();
@@ -292,6 +320,37 @@ E.UI = (() => {
     document.addEventListener('pointerdown', e => { if (window.innerWidth >= 960) return; if (e.target.closest('.sheet-grab') || (e.target.closest('.sheet-head') && !e.target.closest('button'))) { y0 = e.clientY; dy = 0; } });
     document.addEventListener('pointermove', e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); const s = sheet(); s.style.transition = 'none'; s.style.transform = `translateY(${dy}px)`; });
     document.addEventListener('pointerup', () => { if (y0 == null) return; const s = sheet(); s.style.transition = ''; s.style.transform = ''; if (dy > 110) UI.close(); y0 = null; });
+  })();
+  // en celular: deslizar hacia abajo desde cualquier parte de la hoja (si está arriba de todo) la cierra
+  (() => {
+    const s = sheet(); if (!s) return;
+    let y0 = null, x0 = 0, dy = 0, on = false, body = null;
+    s.addEventListener('touchstart', e => {
+      y0 = null;
+      if (!UI.mobile() || e.touches.length !== 1) return;
+      body = e.target.closest('.sheet-body');
+      if (!body || body.scrollTop > 0 || e.target.closest('input,select,textarea,.scroll-x,.tabs,.tbl-wrap,.rng')) return;
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; on = false;
+    }, { passive: true });
+    s.addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      const d = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+      if (!on) {
+        if (d > 14 && d > Math.abs(dx) * 1.6 && body.scrollTop <= 0) on = true;
+        else { if (d < -4 || Math.abs(dx) > 14) y0 = null; return; }
+      }
+      e.preventDefault();
+      dy = Math.max(0, d - 14);
+      s.style.transition = 'none'; s.style.transform = `translateY(${dy}px)`;
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (!on) return;
+      s.style.transition = ''; s.style.transform = '';
+      if (dy > 110) UI.close();
+    };
+    s.addEventListener('touchend', end); s.addEventListener('touchcancel', end);
   })();
   E.A.sheetGrab = () => { };
   return UI;

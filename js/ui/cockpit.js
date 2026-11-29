@@ -52,6 +52,9 @@ E.CK = (() => {
       }
       return `<button class="ck-step ${done ? 'done' : next ? 'next' : ''}" ${next ? 'data-a="ckStep"' : ''} ${!next && !done ? 'style="opacity:.45"' : ''}><span class="n">${done ? '✓' : i + 1}</span>${U.esc(s.t)}</button>`;
     }).join('');
+    // en el celular, el paso que sigue siempre queda a la vista (sin buscarlo con scroll contra reloj)
+    const nx = el.querySelector('.next');
+    if (nx && nx.scrollIntoView) { const opts = el.querySelectorAll('.ck-opt'); (opts.length ? opts[opts.length - 1] : nx).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   };
   E.A.ckStep = () => {
     if (!st || st.done) return;

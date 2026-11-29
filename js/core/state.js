@@ -22,9 +22,9 @@ E.newGame = (o) => {
   const t0 = U.tOf(year, scn.free ? 0 : scn.m, 1, 6);
   const home = E.AP[o.home];
   const G = {
-    v: 3, t: t0, t0, speed: 0, lastDay: U.dayIdx(t0), lastMonth: null, ids: 0,
+    v: E.SAVE_V, t: t0, t0, speed: 0, lastDay: U.dayIdx(t0), lastMonth: null, ids: 0,
     scn: scn.id, diff: o.diff || 'normal',
-    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false }, scn.settings || {}, o.settings || {}),
+    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false, missions: true, floaters: true }, scn.settings || {}, o.settings || {}),
     airline: { name: o.name || 'Aerolínea', code: (o.code || 'XX').toUpperCase(), p: o.p || '#1f5fa8', s: o.s || '#f2a900', livery: o.livery || 'moderna', logo: o.logo || 'ala', home: home.iata, cc: home.cc, region: home.region, model: o.model || scn.model, founded: t0 },
     cash: 0,
     bases: {}, fleet: [], orders: [], used: [], routes: [], markets: {}, slots: {},
@@ -37,7 +37,7 @@ E.newGame = (o) => {
     ev: { queue: [], cd: {}, hist: {}, last: t0 }, inbox: [], news: [],
     stats: { pax: 0, flights: 0, km: 0, incidents: 0, accidents: 0, emerg: 0, ach: {}, yearPax: {}, peakFleet: 0 },
     wk: { pax: 0, seats: 0, ontime: 0, fl: 0 },
-    flags: {}, over: null, won: null, tut: { step: 0, done: false }
+    flags: {}, over: null, won: null, tut: { step: 0, done: false }, miss: { i: 0, b: null, done: 0, total: 0 }
   };
   G.bases[home.iata] = { since: t0, lounge: 0, hangar: 0 };
   if (home.slot >= 2) G.slots[home.iata] = [0, 0, 40, 21][home.slot]; // derechos históricos en la base
@@ -119,6 +119,8 @@ E.autoNetwork = (G, n) => {
 };
 
 /* ---------- Guardado ---------- */
+// versión del formato de guardado: subirla cuando cambie la estructura y agregar el paso en E.SAVE.migrate
+E.SAVE_V = 4;
 E.SAVE = {
   key: s => 'estela.save.' + s,
   list() {
@@ -149,8 +151,12 @@ E.SAVE = {
   },
   remove(slot) { try { localStorage.removeItem(this.key(slot)); localStorage.removeItem(this.key(slot) + '.meta'); } catch (e) { } },
   migrate(G) {
-    G.settings = Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true }, G.settings || {});
+    G.settings = Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, missions: true, floaters: true }, G.settings || {});
     G.flags = G.flags || {}; G.offers = G.offers || []; G.subsidies = G.subsidies || [];
+    const v = G.v || 1;
+    // v3 → v4: misiones cortas. Las metas que la partida ya cumplió se saltean sin premio al activarse.
+    if (v < 4) { G.miss = G.miss || { i: 0, b: null, done: 0, total: 0 }; }
+    G.v = Math.max(v, E.SAVE_V);
     return G;
   },
   exportText(G) { return JSON.stringify(G); },

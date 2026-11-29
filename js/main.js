@@ -48,8 +48,8 @@
     if (isNew) {
       G.speed = 0;
       E.SAVE.save(G, 'auto');
-      setTimeout(() => UI.root('home'), 350);
-      UI.toast(`¡${U.esc(G.airline.name)} está en el aire!`, 'good', 'plane');
+      // en celular el mapa queda a la vista: la bienvenida propone la primera misión
+      setTimeout(() => { if (!UI.mobile()) UI.root('home'); E.MOD.welcome(); }, 350);
     } else { G.speed = 0; UI.toast('Partida cargada · ' + U.fmtDate(G.t), 'good'); }
     E.HUD.speedUI();
   };
@@ -66,19 +66,42 @@
     if (!E.G) return;
     const now = performance.now();
     if (['Vuelo cancelado', 'Turbulencia severa'].includes(m.title)) return;
+    if (/^(Misión cumplida|Logro)/.test(m.title)) return; // ya tienen su festejo
     if (m.kind === 'info' && m.title !== 'Ruta creada') return;
     if (now - lastToast < 1200) return;
     lastToast = now;
     UI.toast(`<b>${U.esc(m.title)}</b> · ${U.esc(m.text.length > 90 ? m.text.slice(0, 88) + '…' : m.text)}`, m.kind === 'bad' ? 'bad' : m.kind === 'warn' ? 'warn' : m.kind === 'good' ? 'good' : '', m.kind === 'bad' || m.kind === 'warn' ? 'alert' : 'check');
   });
-  E.bus.on('achievement', (a) => { E.SND.good(); UI.toast(`<b>Logro desbloqueado:</b> ${a.n}`, 'good', 'trophy'); });
+  /* ---------- festejos: misiones y logros ---------- */
+  const stampQ = [];
+  let stampOn = false;
+  const stampNext = () => {
+    if (stampOn || !stampQ.length) return;
+    stampOn = true;
+    const x = stampQ.shift();
+    const el = UI.$('#stamp');
+    el.innerHTML = `<div class="stamp ${x.cls}">${UI.icon(x.icon)}<b>${x.k}</b><span>${U.esc(x.t)}</span>${x.amt ? `<em>+${U.money(x.amt)}</em>` : ''}</div>`;
+    E.SND.good();
+    setTimeout(() => { el.innerHTML = ''; stampOn = false; stampNext(); }, 2300);
+  };
+  E.stamp = (x) => { stampQ.push(x); if (stampQ.length > 3) stampQ.shift(); stampNext(); };
+  E.bus.on('achievement', (a) => { E.stamp({ k: 'Logro desbloqueado', t: a.n, icon: 'trophy', cls: 'ach' }); });
+  E.bus.on('mission', (x) => { if (!E.G) return; E.stamp({ k: '¡Misión cumplida!', t: x.m.t, amt: x.amt, icon: 'check', cls: 'mis' }); });
   E.bus.on('research', (r) => { E.SND.good(); });
-  E.bus.on('month', () => { if (E.G) E.SAVE.save(E.G, 'auto'); });
+  // cierre de mes: autoguardado y un resumen corto para marcar el ritmo
+  E.bus.on('month', () => {
+    const G = E.G; if (!G) return;
+    E.SAVE.save(G, 'auto');
+    const L = G.fin.hist[G.fin.hist.length - 1];
+    if (!L || (!L.fl && !G.fleet.length)) return;
+    const p = E.EC.profitOf(L), lf = L.seats ? L.pax / L.seats : 0;
+    setTimeout(() => UI.toast(`<b>Cierre de ${U.MESL[U.month(L.t)]}:</b> <span class="${p >= 0 ? 'good' : 'bad'}">${U.signed(p)}</span> · ${U.n0(L.pax)} pax · ocupación ${U.pct(lf)}`, p >= 0 ? 'good' : 'bad', 'chart'), 250);
+  });
   let saveWarned = false;
   E.bus.on('saveFail', () => { if (!saveWarned) { saveWarned = true; UI.toast('No se pudo guardar: el almacenamiento del navegador está lleno. Exportá la partida desde Ajustes.', 'bad', 'save'); } });
 
   /* ---------- bucle principal ---------- */
-  let last = performance.now(), hudT = 0, refT = 0, saveT = performance.now(), overShown = false;
+  let last = performance.now(), hudT = 0, refT = 0, mapT = 0, saveT = performance.now(), overShown = false;
   const frame = (now) => {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
@@ -100,7 +123,10 @@
       if (now - refT > 2500) { refT = now; UI.refresh(); }
       if (now - saveT > 90000 && !G.over) { saveT = now; E.SAVE.save(G, 'auto'); }
     }
-    E.MAP.render(G, now);
+    // con la hoja tapando todo el mapa (celular) se redibuja poco: ahorra batería
+    const covered = !!G && UI.covers();
+    E.MAP.covered = covered;
+    if (!covered || now - mapT > 400) { mapT = now; E.MAP.render(G, now); }
     requestAnimationFrame(frame);
   };
 
@@ -116,7 +142,7 @@
     requestAnimationFrame(frame);
     document.addEventListener('visibilitychange', () => { if (document.hidden && E.G && !E.G.over) E.SAVE.save(E.G, 'auto'); });
     window.addEventListener('pagehide', () => { if (E.G && !E.G.over) E.SAVE.save(E.G, 'auto'); });
-    window.addEventListener('resize', U.debounce(() => { if (E.G) { E.HUD.build(); UI.refresh(true); } }, 300));
+    window.addEventListener('resize', U.debounce(() => { if (E.G) { E.HUD.build(); UI.refresh(true); UI.insets(); } }, 300));
     let framed = true; try { framed = window.self !== window.top; } catch (e) { }
     E.framed = framed;
     if (!framed && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });

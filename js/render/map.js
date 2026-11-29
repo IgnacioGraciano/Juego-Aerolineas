@@ -46,13 +46,19 @@ E.MAP = (() => {
   M.project = (lon, lat) => toScreen(wrapX(lon), Y(lat));
   M.focus = (lon, lat, z) => { cam.x = lon; cam.y = Y(lat); if (z) cam.z = z; clampCam(); baseDirty = true; };
   M.focusAirport = (iata, z) => { const a = E.AP[iata]; if (a) M.focus(a.lon, a.lat, z || Math.max(cam.z, 14)); };
+  // zona del mapa tapada arriba (HUD) y abajo (hoja a media altura), en píxeles
+  const inset = { t: 0, b: 0 };
+  M.setInsets = (t, b) => { inset.t = t || 0; inset.b = b || 0; };
   M.fit = (pts) => {
     if (!pts.length) return;
     let lons = pts.map(p => p.lon), lats = pts.map(p => p.lat);
     const c0 = lons[0]; lons = lons.map(l => { let d = l - c0; while (d > 180) d -= 360; while (d < -180) d += 360; return c0 + d; });
     const x0 = Math.min(...lons), x1 = Math.max(...lons), y0 = Math.min(...lats.map(Y)), y1 = Math.max(...lats.map(Y));
-    cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
-    cam.z = Math.min(W / Math.max(8, (x1 - x0) * 1.35), H / Math.max(6, (y1 - y0) * 1.5), 30);
+    const vh = Math.max(80, H - inset.t - inset.b);
+    cam.z = Math.min(W / Math.max(8, (x1 - x0) * 1.35), vh / Math.max(6, (y1 - y0) * 1.5), 30);
+    cam.x = (x0 + x1) / 2;
+    // centra la ruta en la franja visible, no en el centro de la pantalla
+    cam.y = (y0 + y1) / 2 - ((inset.t + vh / 2) - H / 2) / cam.z;
     clampCam(); baseDirty = true;
   };
   M.cam = cam;
@@ -142,8 +148,11 @@ E.MAP = (() => {
     g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.25, 'rgba(255,190,110,.55)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     c.fillStyle = g; c.fillRect(0, 0, 32, 32);
   };
+  let nightReal = 0;
   const drawNight = (t) => {
-    if (Math.abs(t - nightT) > 0.08 || nightT < 0) renderNight(t);
+    // a velocidad alta no hace falta recalcular el terminador en cada cuadro: ahorra batería
+    const nowR = performance.now();
+    if (nightT < 0 || (Math.abs(t - nightT) > 0.08 && nowR - nightReal > 220)) { renderNight(t); nightReal = nowR; }
     [-360, 0, 360].forEach(off => {
       const ox = (-180 + off - cam.x) * cam.z + W / 2;
       if (ox > W || ox + 360 * cam.z < 0) return;
@@ -385,6 +394,37 @@ E.MAP = (() => {
     strokePath(path); ctx.setLineDash([]);
   };
 
+  /* ---------- ganancia flotante de cada despegue ---------- */
+  const floaters = [];
+  E.bus.on('leg', (x) => {
+    const g = E.G;
+    if (!g || g.settings.floaters === false || M.covered || floaters.length >= 10 || !E.AP[x.o]) return;
+    const same = floaters.filter(f => f.iata === x.o && performance.now() - f.t0 < 700).length;
+    if (same >= 2) return;
+    floaters.push({ iata: x.o, v: x.profit, t0: performance.now(), k: same });
+  });
+  const drawFloaters = (now) => {
+    if (!floaters.length) return;
+    ctx.font = '700 12px "JetBrains Mono", ui-monospace, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      const k = (now - f.t0) / 1700;
+      if (k >= 1) { floaters.splice(i, 1); continue; }
+      const a = E.AP[f.iata];
+      const [x, y0] = M.project(a.lon, a.lat);
+      if (x < -30 || y0 < -30 || x > W + 30 || y0 > H + 30) continue;
+      const y = y0 - 16 - k * 30 - f.k * 14;
+      const txt = (f.v >= 0 ? '+' : '−') + U.money(Math.abs(f.v));
+      ctx.globalAlpha = k < 0.12 ? k / 0.12 : 1 - Math.pow((k - 0.12) / 0.88, 2);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = pal === PAL.light ? 'rgba(250,246,237,.95)' : 'rgba(5,9,16,.85)';
+      ctx.strokeText(txt, x, y);
+      ctx.fillStyle = f.v >= 0 ? (pal === PAL.light ? '#1d7a4f' : '#5fe0a6') : (pal === PAL.light ? '#b83232' : '#ff7a7a');
+      ctx.fillText(txt, x, y);
+    }
+    ctx.globalAlpha = 1;
+  };
+
   /* ---------- bucle de render ---------- */
   M.lerpT = 0;
   M.render = (game, now) => {
@@ -402,6 +442,7 @@ E.MAP = (() => {
       drawSelected();
       drawAirports();
       if (M.layers.traffic) drawTraffic(now);
+      drawFloaters(now);
     }
     // viñeta
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.8);

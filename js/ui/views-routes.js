@@ -23,7 +23,7 @@
       const sorts = { profit: (a, b) => b.w.profit - a.w.profit, lf: (a, b) => b.d.lfAll - a.d.lfAll, dist: (a, b) => b.r.d - a.r.d, name: (a, b) => a.r.key.localeCompare(b.r.key) };
       rows.sort(sorts[sort]);
       const tot = rows.reduce((s, x) => s + x.w.profit, 0);
-      let h = `<div class="btns mb8"><button class="btn primary" data-a="newRouteFrom" data-v="${G.airline.home}">${UI.icon('plus')}Nueva ruta</button><button class="btn" data-a="open" data-v="bases">${UI.icon('building')}Bases y slots</button></div>`;
+      let h = `<div class="btns mb8"><button class="btn primary" data-a="suggest">${UI.icon('star')}Recomendadas</button><button class="btn" data-a="newRouteFrom" data-v="${G.airline.home}">${UI.icon('plus')}Nueva ruta</button><button class="btn" data-a="open" data-v="bases">${UI.icon('building')}Bases y slots</button></div>`;
       h += `<div class="grid3 r2">${UI.stat('Resultado semanal est.', `<span class="${tot >= 0 ? 'good' : 'bad'}">${U.signed(tot)}</span>`)}${UI.stat('Frecuencias', U.n0(rows.reduce((s, x) => s + x.f, 0)) + '/sem')}${UI.stat('Licencia', { nat: 'Nacional', reg: 'Continental', int: 'Intercontinental' }[E.R.license(G)])}</div>`;
       h += `<div class="row sp mt12 mb8"><span class="tiny muted">Ordenar</span>${UI.seg('routeSort', [{ v: 'profit', l: 'Resultado' }, { v: 'lf', l: 'Ocupación' }, { v: 'dist', l: 'Distancia' }, { v: 'name', l: 'Nombre' }], sort)}</div>`;
       if (!rows.length) h += `<div class="empty"><span class="serif">Sin rutas todavía</span>Tocá un aeropuerto en el mapa o creá una ruta desde tu base.</div>`;
@@ -82,7 +82,7 @@
   };
   E.IN.routeAcFreq = (el, type) => {
     const G = E.G; const ac = G.fleet.find(a => a.id === el.dataset.id);
-    el.parentElement.querySelector('.tiny.muted').textContent = el.value + '×/sem';
+    UI.row(el).querySelector('.tiny.muted').textContent = el.value + '×/sem';
     if (type === 'change') { const r = G.routes.find(x => x.id === ac.route); const res = E.FL.assign(G, ac, r, +el.value); if (!res.ok) UI.toast(res.why, 'bad'); E.D.routeDemand(G, r); E.ST.required(G); UI.render(); }
   };
   E.A.assignTo = (d) => E.MOD.assignRoute(d.v);
@@ -129,14 +129,14 @@
     UI.$('#pe-' + k).textContent = `Ocup. ${U.pct(est.lf)} · ${U.money(est.rev)}/sem`;
     if (type === 'change') {
       if (v > r.price[k] && E.X.modMult(G, 'pricefreeze', {}, true)) { UI.toast('Tarifas congeladas por el gobierno: no podés subirlas', 'bad'); UI.render(); return; }
-      r.price[k] = v; r.auto = false; E.D.routeDemand(G, r); UI.render();
+      r.price[k] = v; r.auto = false; G.flags.priced = (G.flags.priced || 0) + 1; E.D.routeDemand(G, r); UI.render();
     }
   };
-  E.IN.cargoP = (el, type) => { const r = E.G.routes.find(x => x.id === el.dataset.id); el.parentElement.querySelector('.val').textContent = U.pct(+el.value); if (type === 'change') { r.cargoP = +el.value; E.D.routeDemand(E.G, r); } };
+  E.IN.cargoP = (el, type) => { const r = E.G.routes.find(x => x.id === el.dataset.id); UI.row(el).querySelector('.val').textContent = U.pct(+el.value); if (type === 'change') { r.cargoP = +el.value; E.D.routeDemand(E.G, r); } };
   E.IN.seasonal = (el) => { const r = E.G.routes.find(x => x.id === el.dataset.id); r.seasonal = el.checked; E.D.routeDemand(E.G, r); };
   E.IN.autoPrice = (el) => { const r = E.G.routes.find(x => x.id === el.dataset.id); r.auto = el.checked; };
-  E.A.priceRef = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); const ref = E.D.refN(G, r.d, r.a, r.b); ['y', 'p', 'j', 'f'].forEach(k => r.price[k] = Math.round(ref[k])); E.D.routeDemand(G, r); UI.render(); };
-  E.A.priceAll = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); ['y', 'p', 'j', 'f'].forEach(k => r.price[k] = Math.round(r.price[k] * +d.k)); E.D.routeDemand(G, r); UI.render(); };
+  E.A.priceRef = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); const ref = E.D.refN(G, r.d, r.a, r.b); ['y', 'p', 'j', 'f'].forEach(k => r.price[k] = Math.round(ref[k])); G.flags.priced = (G.flags.priced || 0) + 1; E.D.routeDemand(G, r); UI.render(); };
+  E.A.priceAll = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); ['y', 'p', 'j', 'f'].forEach(k => r.price[k] = Math.round(r.price[k] * +d.k)); G.flags.priced = (G.flags.priced || 0) + 1; E.D.routeDemand(G, r); UI.render(); };
 
   /* ----- Plan de vuelo ----- */
   const rPlan = (G, r) => {
@@ -189,7 +189,7 @@
   };
   E.IN.ci = (el, type) => {
     const G = E.G; const r = G.routes.find(x => x.id === el.dataset.id); const v = +el.value;
-    el.parentElement.querySelector('.val').textContent = 'CI ' + v;
+    UI.row(el).querySelector('.val').textContent = 'CI ' + v;
     const ac = E.FL.routeAc(G, r)[0];
     if (ac) { const old = r.plan.ci; r.plan.ci = v; UI.$('#ciTxt').textContent = `${U.n0(E.F.cruise(G, E.AC[ac.type], r, v))} km/h · bloque ${U.dur(E.F.blockTime(G, ac, r, true))}`; r.plan.ci = old; }
     if (type === 'change') { r.plan.ci = v; }
@@ -232,7 +232,7 @@
   E.A.newRouteFrom = (d) => { const G = E.G; const from = G.bases[d.v] ? d.v : G.airline.home; UI.open('newroute', { from }); };
   E.A.newRouteTo = (d) => { const G = E.G; const from = Object.keys(G.bases).find(b => E.R.allowed(G, b, d.v).ok) || G.airline.home; UI.open('routeplan', { a: from, b: d.v }); };
   E.V.newroute = {
-    title: 'Nueva ruta', sub: 'Elegí el destino (también podés tocarlo en el mapa)',
+    title: 'Nueva ruta', sub: 'Elegí el destino o tocalo en el mapa', half: true,
     render(p) {
       const G = E.G;
       const from = p.from || G.airline.home;
@@ -262,7 +262,7 @@
   E.A.pickDest = (d) => { const c = UI.current(); const from = c && c.params.from ? c.params.from : E.G.airline.home; UI.open('routeplan', { a: from, b: d.v }); };
 
   E.V.routeplan = {
-    title: (p) => `${p.a} → ${p.b}`, sub: (p) => `${E.AP[p.a].city} – ${E.AP[p.b].city}`,
+    title: (p) => `${p.a} → ${p.b}`, sub: (p) => `${E.AP[p.a].city} – ${E.AP[p.b].city}`, half: true,
     render(p) {
       const G = E.G;
       const A = E.AP[p.a], B = E.AP[p.b];
@@ -271,7 +271,10 @@
       const est = E.D.estimate(G, p.a, p.b);
       const info = E.GEO.analyze(A, B);
       const exist = G.routes.find(r => r.key === E.D.mkey(p.a, p.b));
-      let h = `<div class="grid2">${UI.stat('Distancia', U.km(est.d))}${UI.stat('Demanda total', U.n0(est.base) + '/día', 'por sentido, todas las aerolíneas')}${UI.stat('Potencial para vos', U.n0(est.potential) + '/día', est.comps.length ? est.comps.length + ' competidores' : 'sin competencia')}${UI.stat('Tarifa ref. turista', U.money(est.ref.y), 'ejecutiva ' + U.money(est.ref.j))}</div>`;
+      // la acción principal va arriba: en celular la hoja está a media altura
+      let h = `<div class="btns mb8">${exist ? `<button class="btn primary" data-a="openRoute" data-v="${exist.id}">Ver ruta existente</button>` : `<button class="btn primary" data-a="createRoute" data-a2="${p.a}" data-b="${p.b}" ${ok.ok ? '' : 'disabled'}>${UI.icon('plus')}Crear ruta</button>`}<button class="btn ghost" data-a="openAirport" data-v="${p.b}">Ver ${p.b}</button></div>`;
+      if (!ok.ok) h += `<div class="note bad mb8">${ok.why}</div>`;
+      h += `<div class="grid2">${UI.stat('Distancia', U.km(est.d))}${UI.stat('Demanda total', U.n0(est.base) + '/día', 'por sentido, todas las aerolíneas')}${UI.stat('Potencial para vos', U.n0(est.potential) + '/día', est.comps.length ? est.comps.length + ' competidores' : 'sin competencia')}${UI.stat('Tarifa ref. turista', U.money(est.ref.y), 'ejecutiva ' + U.money(est.ref.j))}</div>`;
       const sp = est.sp;
       h += `<div class="card mt12"><div class="small muted">Mezcla de pasajeros</div><div class="cabin-map mt8"><i style="width:${sp.f * 100}%;background:#d4af37"></i><i style="width:${sp.j * 100}%;background:#7cc4ff"></i><i style="width:${sp.p * 100}%;background:#c792ea"></i><i style="width:${sp.y * 100}%;background:var(--brand)"></i></div><div class="legend mt8"><span><i style="background:var(--brand)"></i>Turista ${U.pct(sp.y)}</span><span><i style="background:#7cc4ff"></i>Ejecutiva ${U.pct(sp.j)}</span>${sp.f > 0.002 ? `<span><i style="background:#d4af37"></i>Primera ${U.pct(sp.f, 1)}</span>` : ''}${sp.p ? `<span><i style="background:#c792ea"></i>Premium ${U.pct(sp.p)}</span>` : ''}</div></div>`;
       const risks = [];
@@ -286,8 +289,6 @@
       const types = [...new Set(G.fleet.map(a => a.type))];
       if (!types.length) h += `<div class="note">Todavía no tenés aviones. Podés crear la ruta y asignar uno cuando llegue.</div>`;
       h += `<div class="list">${types.map(ty => { const ac = G.fleet.find(a => a.type === ty); const c = E.F.canFly(G, ac, p.a, p.b); const n = G.fleet.filter(a => a.type === ty && !a.route && a.status === 'active').length; return `<div class="item"><div class="grow"><div class="t">${E.AC[ty].short}</div><div class="s">${n} libre(s) · ${E.F.seats(ac).total} asientos</div>${c.ok ? '' : `<div class="s warn">${c.why[0]}</div>`}</div>${c.ok ? UI.chip('Apto', 'good') : UI.chip('No apto', 'bad')}</div>`; }).join('')}</div>`;
-      if (!ok.ok) h += `<div class="note bad mt12">${ok.why}</div>`;
-      h += `<div class="btns mt16">${exist ? `<button class="btn primary" data-a="openRoute" data-v="${exist.id}">Ver ruta existente</button>` : `<button class="btn primary" data-a="createRoute" data-a2="${p.a}" data-b="${p.b}" ${ok.ok ? '' : 'disabled'}>${UI.icon('plus')}Crear ruta</button>`}<button class="btn ghost" data-a="openAirport" data-v="${p.b}">Ver ${p.b}</button></div>`;
       return h;
     },
     mount(el, p) { if (!p._fit) { p._fit = 1; E.MAP.fit([E.AP[p.a], E.AP[p.b]]); } }

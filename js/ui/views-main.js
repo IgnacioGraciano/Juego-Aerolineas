@@ -7,7 +7,7 @@
   E.alerts = (G) => {
     const out = [];
     const idle = G.fleet.filter(a => !a.route && a.status === 'active');
-    if (idle.length) out.push({ k: 'warn', i: 'plane', t: `${idle.length} avión(es) sin ruta`, s: 'Un avión parado solo genera costos.', a: 'open', v: 'fleet', p: JSON.stringify({ filter: 'idle' }) });
+    if (idle.length) out.push({ k: 'warn', i: 'plane', t: `${idle.length} avión(es) sin ruta`, s: 'Un avión parado solo genera costos. Tocá para ver rutas recomendadas.', a: 'suggest' });
     if (G.cash < 0) out.push({ k: 'bad', i: 'dollar', t: 'Caja negativa', s: `Quedan ${60 - (G.fin.neg || 0)} días antes de la quiebra.`, a: 'root', v: 'finance' });
     E.STAFF_KEYS.forEach(k => { const r = E.ST.ratio(G, k); if (r < 0.95 && !(k === 'ground' && G.staff.ground.out) && (G.req || {})[k] > 0) out.push({ k: r < 0.85 ? 'bad' : 'warn', i: 'users', t: `Faltan ${E.STAFF_CATS[k].n.toLowerCase()} (${U.pct(r)})`, s: 'Habrá cancelaciones y fatiga.', a: 'root', v: 'staff' }); });
     E.STAFF_KEYS.forEach(k => { if (G.staff[k].morale < 38 && G.staff[k].n > 5) out.push({ k: 'warn', i: 'alert', t: `Moral baja: ${E.STAFF_CATS[k].n.toLowerCase()} (${Math.round(G.staff[k].morale)}%)`, s: 'Riesgo de huelga.', a: 'root', v: 'staff' }); });
@@ -15,7 +15,7 @@
     if (od.length) out.push({ k: 'bad', i: 'wrench', t: `${od.length} avión(es) con mantenimiento vencido`, s: 'El regulador puede dejarlos en tierra.', a: 'open', v: 'fleet', p: JSON.stringify({ filter: 'maint' }) });
     const worn = G.fleet.filter(a => a.status !== 'delivery' && a.cond < 50);
     if (worn.length) out.push({ k: 'warn', i: 'wrench', t: `${worn.length} avión(es) en mal estado (<50%)`, s: 'Más averías, consumo y riesgo.', a: 'open', v: 'fleet', p: JSON.stringify({ filter: 'maint' }) });
-    if (!G.research.cur && G.fleet.length > 1) out.push({ k: '', i: 'flask', t: 'Investigación detenida', s: 'Elegí un nuevo proyecto de I+D.', a: 'root', v: 'research' });
+    const resIdle = !G.research.cur && G.fleet.length > 3 && G.stats.flights > 150;
     const infl = G.econ.infl > 0 && E.STAFF_KEYS.some(k => G.econ.cpi / G.staff[k].cpiPaid > 1.1);
     if (infl) out.push({ k: 'warn', i: 'dollar', t: 'Salarios atrasados por la inflación', s: 'Indexalos para evitar huelgas.', a: 'root', v: 'staff' });
     if (G.econ.infl > 0 && !G.settings.indexPrices && G.routes.length) {
@@ -23,6 +23,7 @@
       if (lag < 0.85 && !E.X.modMult(G, 'pricefreeze', {}, true)) out.push({ k: 'bad', i: 'tag', t: `Tus tarifas quedaron al ${U.pct(lag)} de la referencia`, s: 'La inflación las licuó. Tocá para indexarlas ya.', a: 'indexPricesNow' });
     }
     G.routes.forEach(r => { if (E.FL.routeFreq(G, r) === 0 && G.t - r.since > 24 * 3) out.push({ k: '', i: 'route', t: `Ruta ${r.a}–${r.b} sin aviones`, s: 'Asigná un avión o eliminala.', a: 'openRoute', v: r.id }); });
+    if (resIdle) out.push({ k: '', i: 'flask', t: 'Investigación detenida', s: 'Elegí un nuevo proyecto de I+D.', a: 'root', v: 'research' });
     if (G.ev.queue.length) out.unshift({ k: 'acc', i: 'bell', t: 'Hay decisiones pendientes', s: 'Resolvé los eventos en espera.', a: 'showEvent' });
     return out.slice(0, 8);
   };
@@ -74,6 +75,12 @@
         h += UI.sec('Atención');
         h += `<div class="list">${al.map(a => `<button class="item" data-a="${a.a}" data-v="${a.v || ''}" ${a.p ? `data-p='${a.p}'` : ''}><span class="${a.k}">${UI.icon(a.i)}</span><div class="grow"><div class="t">${a.t}</div><div class="s">${a.s}</div></div><span class="chev">${UI.icon('chev')}</span></button>`).join('')}</div>`;
       }
+      // objetivos del escenario (arriba: son la meta de la partida)
+      const scn = E.SCN[G.scn];
+      if (scn && scn.goals.length) {
+        h += UI.sec('Objetivos del escenario', scn.deadline ? `<span class="tiny muted">hasta ${scn.deadline}</span>` : '');
+        h += `<div class="card">${scn.goals.map(g => { let p = 0; try { p = U.clamp(g.f(G), 0, 1); } catch (e) { } return `<div class="mt8"><div class="row sp small"><span>${g.t}</span><span class="mono ${p >= 1 ? 'good' : ''}">${p >= 1 ? '✓' : U.pct(p)}</span></div>${UI.bar(p, p >= 1 ? 'good' : '', true)}</div>`; }).join('')}${G.won ? `<div class="note mt12">${UI.icon('trophy')} ¡Escenario completado el ${U.fmtDate(G.won.t)}!</div>` : ''}</div>`;
+      }
       // KPIs
       h += UI.sec('Este mes', `<span class="tiny muted">día ${day}</span>`);
       h += `<div class="grid2">
@@ -98,12 +105,6 @@
         h += UI.sec('Ingresos y costos', `<span class="legend"><span><i style="background:var(--good)"></i>Ingresos</span><span><i style="background:var(--bad)"></i>Costos</span></span>`);
         h += `<div class="card tight">${UI.lineChart([{ vals: hist.map(m => E.EC.total(m.rev)), color: 'var(--good)', fill: true }, { vals: hist.map(m => E.EC.total(m.cost)), color: 'var(--bad)' }], { labels: hist.map((m, i) => i % 3 === 0 ? U.MES[U.month(m.t)] : '') })}</div>`;
       }
-      // objetivos
-      const scn = E.SCN[G.scn];
-      if (scn && scn.goals.length) {
-        h += UI.sec('Objetivos del escenario', scn.deadline ? `<span class="tiny muted">hasta ${scn.deadline}</span>` : '');
-        h += `<div class="card">${scn.goals.map(g => { let p = 0; try { p = U.clamp(g.f(G), 0, 1); } catch (e) { } return `<div class="mt8"><div class="row sp small"><span>${g.t}</span><span class="mono ${p >= 1 ? 'good' : ''}">${p >= 1 ? '✓' : U.pct(p)}</span></div>${UI.bar(p, p >= 1 ? 'good' : '', true)}</div>`; }).join('')}${G.won ? `<div class="note mt12">${UI.icon('trophy')} ¡Escenario completado el ${U.fmtDate(G.won.t)}!</div>` : ''}</div>`;
-      }
       // clima en bases
       h += UI.sec('Clima en tus bases');
       h += `<div class="scroll-x">${bases.map(b => { const w = E.W.at(G, b); return `<button class="item" style="width:auto;flex:none" data-a="openAirport" data-v="${b}"><div><div class="mono" style="font-weight:800">${b}</div><div class="s">${UI.wx(w)}</div></div></button>`; }).join('')}</div>`;
@@ -118,24 +119,20 @@
   E.A.showEvent = () => E.MOD.nextEvent(true);
   E.A.indexPricesNow = () => { const G = E.G; G.routes.forEach(r => { const d = r.dem || E.D.routeDemand(G, r); ['y', 'p', 'j', 'f'].forEach(k => { if (r.price[k] < d.ref[k]) r.price[k] = Math.round(d.ref[k] * (r.price[k] / Math.max(1, d.ref[k]) < 0.85 ? 1 : r.price[k] / d.ref[k])); }); E.D.routeDemand(G, r); }); G.econ.cpiPrices = G.econ.cpi; UI.toast('Tarifas actualizadas a la referencia', 'good', 'tag'); UI.render(); };
 
-  /* ---------- tutorial ---------- */
+  /* ---------- misión activa (reemplaza la vieja guía de primeros pasos) ---------- */
   E.tutorialCard = (G) => {
-    if (G.tut.done) return '';
-    const steps = [
-      { t: 'Conocé tu flota', d: G.fleet.length > 0 || G.orders.length > 0, s: 'Comprá o alquilá un avión en Flota → Comprar.', a: 'open', v: G.fleet.length ? 'fleet' : 'buy' },
-      { t: 'Abrí tu primera ruta', d: G.routes.length > 0, s: 'Rutas → Nueva ruta, o tocá un aeropuerto en el mapa.', a: 'newRouteFrom', v: G.airline.home },
-      { t: 'Asigná un avión a la ruta', d: G.fleet.some(a => a.route), s: 'Elegí frecuencias según la demanda.', a: 'root', v: 'routes' },
-      { t: 'Revisá precios y servicio', d: !!G.flags.sawService, s: 'Tarifas por clase, comidas y equipaje definen tu marca.', a: 'root', v: 'service' },
-      { t: 'Acelerá el tiempo', d: G.stats.flights > 20, s: 'Usá los controles de velocidad arriba a la derecha.', a: 'speed', v: 2 }
-    ];
-    const done = steps.filter(s => s.d).length;
-    if (done === steps.length) { G.tut.done = true; return ''; }
-    return `<div class="card hl"><div class="row sp"><div><div class="up tiny acc" style="font-weight:800">Primeros pasos</div><div class="serif" style="font-size:22px">Despegue de ${U.esc(G.airline.name)}</div></div><div class="dots">${steps.map(s => `<i class="${s.d ? 'on' : ''}"></i>`).join('')}</div></div>
-      <div class="small muted mt4">${done} de ${steps.length} completados</div>
-      <div class="list mt12">${steps.filter(s => !s.d).slice(0, 2).map(s => `<button class="item" data-a="${s.a}" data-v="${s.v}"><span class="acc">${UI.icon('chev')}</span><div class="grow"><div class="t">${s.t}</div><div class="s">${s.s}</div></div></button>`).join('')}</div>
-      <div class="r mt8"><button class="btn sm ghost" data-a="tutSkip">Ocultar guía</button></div></div>`;
+    if (G.settings.missions === false || !G.miss) return '';
+    const p = E.MIS.progress(G);
+    if (!p) return G.miss.done ? `<div class="note mb8">${UI.icon('trophy')} Completaste las ${E.MIS.LIST.length} misiones iniciales (${U.money(G.miss.total)} en premios). Ahora mandan los objetivos del escenario.</div>` : '';
+    const nexts = E.MIS.LIST.slice(G.miss.i + 1, G.miss.i + 3);
+    const short = (v) => v >= 10000 ? U.n0(v / 1000) + ' K' : U.n0(v);
+    return `<div class="card hl mis-card"><div class="row sp"><div><div class="up tiny acc" style="font-weight:800">Misión ${G.miss.i + 1} de ${E.MIS.LIST.length}</div><div class="serif" style="font-size:24px;line-height:1.1">${U.esc(p.m.t)}</div></div><div class="r"><div class="tiny muted">Premio</div><div class="mono good" style="font-weight:800">${U.money(E.MIS.reward(G, p.m))}</div></div></div>
+      <div class="small muted mt4">${p.m.d}</div>
+      <div class="row mt8"><div class="grow">${UI.bar(p.frac, p.frac >= 1 ? 'good' : '')}</div>${p.need > 1 ? `<span class="mono small">${short(p.cur)}/${short(p.need)}</span>` : ''}</div>
+      <button class="btn primary block mt12" data-a="missionGo">${UI.icon(p.m.i)}${{ suggest: 'Ver rutas recomendadas', speedUp: G.speed ? 'Acelerar el tiempo' : 'Hacer correr el tiempo', openPrices: 'Ir a las tarifas', openUsed: 'Ver aviones usados', openFinance: 'Ver finanzas', openRoutes: 'Ver mis rutas', openResearch: 'Ver investigación', openBuy: 'Ver catálogo' }[p.m.a] || 'Ir'}</button>
+      ${nexts.length ? `<div class="tiny muted mt8">Después: ${nexts.map(m => U.esc(m.t)).join(' · ')}</div>` : ''}</div>`;
   };
-  E.A.tutSkip = () => { E.G.tut.done = true; UI.render(); };
+  E.A.tutSkip = () => { E.G.settings.missions = false; UI.render(); };
 
   /* ---------- Bandeja ---------- */
   E.V.inbox = {
@@ -186,7 +183,7 @@
 
   /* ---------- Guía ---------- */
   const HELP = [
-    ['Primeros pasos', 'Conseguí aviones en <b>Flota → Comprar o alquilar</b> (o en el mercado de usados), creá una ruta desde una de tus bases y asigná el avión con una frecuencia semanal. Después acelerá el tiempo con los controles de arriba. El mapa muestra cada vuelo en tiempo real: tocá un avión o un aeropuerto para ver detalles.'],
+    ['Primeros pasos', 'Seguí la misión activa (la píldora de abajo, sobre el mapa): cada una te deja un premio en efectivo. Con aviones libres, <b>Rutas → Recomendadas</b> abre una ruta y asigna el avión en un toque. También podés conseguir aviones en <b>Flota → Comprar o alquilar</b> (o en el mercado de usados), crear rutas a mano y elegir la frecuencia. El mapa muestra cada vuelo en tiempo real y la ganancia de cada despegue: tocá un avión o un aeropuerto para ver detalles.'],
     ['Demanda y competencia', 'Cada par de ciudades tiene una demanda diaria según población, negocios, turismo, distancia, época y estación. Te la repartís con competidores según precio, calidad, reputación, notoriedad de marca y capacidad ofrecida. Si llenás siempre los aviones con precios altos, aparecerán rivales.'],
     ['Frecuencias y puntualidad', 'Más frecuencias = más pasajeros captados, pero menos ocupación y menos colchón entre rotaciones: una demora se propaga al resto del día. Con puntualidad menor al 80%, los pasajeros de ejecutiva (los más rentables) se van a la competencia.'],
     ['Tarifas', 'La tarifa de referencia es el precio medio del mercado. Turistas son muy sensibles al precio; ejecutivos mucho menos. Con ocupación del 100% probablemente estés cobrando poco. El yield management habilita precios automáticos; las tarifas estacionales siguen la temporada.'],
@@ -197,7 +194,7 @@
     ['Clima, ATC y ETOPS', 'Tormentas, ciclones, nieve, niebla y viento cruzado provocan demoras, esperas y desvíos al alternativo. Para aterrizar con niebla necesitás autoland CAT III e investigación. La corriente en chorro acelera los vuelos hacia el este. Los bimotores que se alejan de aeropuertos alternativos necesitan kit y certificación ETOPS.'],
     ['Emergencias', 'En modo Realista tomás la cabina: seguí la lista de chequeo en orden, rápido, y elegí bien dónde aterrizar. En Simplificado decide la tripulación según su entrenamiento (simuladores y CRM ayudan).'],
     ['Finanzas', 'Préstamos según tu calificación crediticia, coberturas de combustible, seguros, impuestos trimestrales y salida a bolsa. Si la caja queda negativa 60 días, quebrás. En escenarios con inflación, indexá tarifas y salarios.'],
-    ['Atajos', 'Espacio: pausa/reanudar · 1-4: velocidades · Esc: volver. En el mapa: arrastrar para mover, pellizcar o rueda para zoom, doble toque para acercar.']
+    ['Atajos', 'Espacio: pausa/reanudar · 1-4: velocidades · Esc: volver. En el mapa: arrastrar para mover, pellizcar o rueda para zoom, doble toque para acercar. En el celular, deslizá la hoja hacia abajo para cerrarla y usá los botones − / + de cada control para ajustes finos.']
   ];
   E.V.help = { title: 'Guía del juego', render() { return HELP.map(([t, d]) => `<div class="card mt8"><b>${t}</b><p class="small muted" style="margin:6px 0 0">${d}</p></div>`).join(''); } };
 
@@ -228,7 +225,7 @@
       h += `<div class="card"><div class="row sp"><div><div style="font-weight:650">Tema</div><div class="small muted">Noche: centro de operaciones · Carta: mapa aeronáutico</div></div>${UI.seg('setTheme', [{ v: 'dark', l: 'Noche' }, { v: 'light', l: 'Carta' }], S.theme)}</div></div>`;
       h += UI.sec('Simulación');
       h += `<div class="card"><div class="row sp"><div><div style="font-weight:650">Emergencias en vuelo</div><div class="small muted">Realista: vos manejás la cabina. Simplificado: decide la tripulación.</div></div>${UI.seg('setSim', [{ v: 'simple', l: 'Simplificado' }, { v: 'real', l: 'Realista' }], S.sim)}</div></div>`;
-      h += `<div class="list mt8">${row('pauseEvents', 'Pausar en eventos', 'Detiene el tiempo cuando hay una decisión')}${row('autoMaint', 'Mantenimiento automático', 'Programa chequeos A, C y D al vencer')}${row('autoStaff', 'Contratación automática', 'RR.HH. mantiene la dotación al 105%')}${row('crises', 'Crisis aleatorias', 'Huelgas, tormentas, auditorías, oportunidades…')}${row('hist', 'Eventos históricos', 'Crisis del petróleo, 11-S, pandemia…')}${G.econ.infl > 0 ? row('indexPrices', 'Indexar tarifas por inflación', 'Ajusta precios cada semana') + row('indexWages', 'Indexar salarios por inflación', 'Evita conflictos, pero sube la nómina') : ''}${row('sound', 'Sonido', 'Campanilla de cabina y efectos')}</div>`;
+      h += `<div class="list mt8">${row('pauseEvents', 'Pausar en eventos', 'Detiene el tiempo cuando hay una decisión')}${row('autoMaint', 'Mantenimiento automático', 'Programa chequeos A, C y D al vencer')}${row('autoStaff', 'Contratación automática', 'RR.HH. mantiene la dotación al 105%')}${row('crises', 'Crisis aleatorias', 'Huelgas, tormentas, auditorías, oportunidades…')}${row('hist', 'Eventos históricos', 'Crisis del petróleo, 11-S, pandemia…')}${G.econ.infl > 0 ? row('indexPrices', 'Indexar tarifas por inflación', 'Ajusta precios cada semana') + row('indexWages', 'Indexar salarios por inflación', 'Evita conflictos, pero sube la nómina') : ''}${row('missions', 'Misiones cortas', 'Metas de pocos minutos con premio en efectivo')}${row('floaters', 'Ganancia en el mapa', 'Muestra el resultado de cada despegue sobre el aeropuerto')}${row('sound', 'Sonido', 'Campanilla de cabina y efectos')}</div>`;
       h += UI.sec('Partida');
       const saves = E.SAVE.list();
       h += `<div class="list">${['1', '2', '3'].map(s => { const m = saves.find(x => x.slot === s); return `<div class="item"><div class="grow"><div class="t">Ranura ${s}</div><div class="s">${m ? `${U.esc(m.name)} · ${m.date}` : 'Vacía'}</div></div><button class="btn sm" data-a="saveSlot" data-v="${s}">${UI.icon('save')}Guardar</button></div>`; }).join('')}</div>`;

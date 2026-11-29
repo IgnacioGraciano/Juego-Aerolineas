@@ -16,8 +16,8 @@ Después entrá a `http://localhost:8000`. También funciona tal cual en GitHub 
 
 Primeros pasos dentro del juego:
 
-1. Elegí un escenario histórico o una partida libre, el nombre, la librea y el modelo de negocio (tradicional, híbrida, low-cost, ultra low-cost).
-2. En **Rutas → Nueva ruta** tocá dos aeropuertos en el mapa. El planificador te muestra demanda, competencia, slots y qué aviones pueden volarla.
+1. Tocá **Partida rápida** para empezar a volar en segundos, o armá tu aerolínea a medida: escenario histórico o partida libre, nombre, librea y modelo de negocio (tradicional, híbrida, low-cost, ultra low-cost).
+2. Seguí la misión activa (la píldora sobre el mapa): son metas de pocos minutos con premio en efectivo. **Rutas → Recomendadas** abre una ruta y asigna un avión libre en un toque; **Rutas → Nueva ruta** te deja elegir el destino a mano, también tocándolo en el mapa. El planificador te muestra demanda, competencia, slots y qué aviones pueden volarla.
 3. Asigná un avión y la frecuencia. Ajustá precios por clase y temporada en la ficha de la ruta.
 4. Avanzá el tiempo con los controles de velocidad del HUD y mirá el tablero de salidas, las alertas y el informe mensual.
 5. La guía completa está en **Más → Guía**.
@@ -36,9 +36,10 @@ Primeros pasos dentro del juego:
 - **Crisis**: 28 crisis con decisiones (huelgas de ATC, equipaje perdido, demandas, virales, fusiones) y 20 hechos históricos contados como portadas de diario.
 - **Investigación**: 39 tecnologías en 6 ramas.
 - **Reputación**: puntualidad, servicio, seguridad y marca; si la puntualidad cae debajo del umbral, los pasajeros de negocios se van.
+- **Misiones**: 12 metas cortas encadenadas (primera ruta, 10 vuelos, ajustar una tarifa, sumar un avión, cerrar un mes en verde…) con premio, siempre visibles sobre el mapa. Después toman la posta los objetivos del escenario.
 - **Escenarios**: charter regional en 1972, desregulación en EE. UU. en 1978, aerolínea de bandera al borde de la quiebra con hiperinflación en 1989, low-cost europea en 1995, superconectora del Golfo en 2004, pandemia en 2020 y partida libre.
 - Mapa del mundo con día y noche en tiempo real, luces de ciudades, rutas por arco de círculo máximo y aviones animados con estelas. Libreas generadas por tipo de avión. Temas Noche y Carta. 17 logros, informe anual, sonido sintetizado.
-- Guardado automático y en tres ranuras (localStorage), exportación e importación de partidas.
+- Guardado automático y en tres ranuras (localStorage), exportación e importación de partidas. El formato lleva número de versión (`E.SAVE_V`) y las partidas viejas se migran al cargarlas.
 
 ## Estructura
 
@@ -50,7 +51,8 @@ js/data/                mapa mundial, aeropuertos, aviones, investigación, even
 js/sim/                 simulación sin DOM: economía, demanda, flota, clima, vuelos, personal, eventos, motor
 js/render/              mapa en canvas y arte lateral SVG de los aviones
 js/ui/                  HUD, vistas, modales, cabina de emergencias, asistente de nueva partida
-js/main.js              arranque, bucle principal, sonido y autoguardado
+js/main.js              arranque, bucle principal, sonido, festejos y autoguardado
+docs/plan-mejoras.md    auditoría de jugabilidad y plan de mejoras por fases
 sw.js, manifest.webmanifest, icons/   instalación como PWA y uso sin conexión
 ```
 

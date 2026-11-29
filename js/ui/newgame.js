@@ -24,7 +24,8 @@ E.NG = (() => {
         <div style="max-width:620px;margin:26px 0 0 -10px;height:150px;animation:floaty 6s ease-in-out infinite">${art}</div>
         <div class="menu">
           ${last ? `<button class="btn primary" data-a="ngContinue" data-v="${last.slot}">${UI.icon('play')}Continuar · ${U.esc(last.name)} <span class="muted" style="margin-left:auto;font-weight:500">${last.date}</span></button>` : ''}
-          <button class="btn ${last ? '' : 'primary'}" data-a="ngStart">${UI.icon('plus')}Nueva aerolínea</button>
+          <button class="btn ${last ? '' : 'primary'}" data-a="ngQuick">${UI.icon('plane')}Partida rápida <span class="muted" style="margin-left:auto;font-weight:500">${last ? 'charter 1972' : 'empezá a volar ya'}</span></button>
+          <button class="btn" data-a="ngStart">${UI.icon('plus')}Nueva aerolínea a medida</button>
           ${saves.length > 1 ? `<button class="btn" data-a="ngSaves">${UI.icon('save')}Cargar partida</button>` : ''}
           <button class="btn ghost" data-a="ngImport">${UI.icon('inbox')}Importar partida</button>
         </div>
@@ -42,6 +43,34 @@ E.NG = (() => {
   };
   E.A.ngDel = async (d) => { if (await UI.confirm('¿Borrar la partida?', 'No se puede deshacer.', 'Borrar', true)) { E.SAVE.remove(d.v); NG.title(); E.A.ngSaves(); } };
 
+  /* ---------- partida rápida: sin asistente, directo al mapa ---------- */
+  const PAIRS = [['#1f5fa8', '#f2a900'], ['#c8102e', '#e9eef5'], ['#0b7a4b', '#f2a900'], ['#0a2f6b', '#d4af37'], ['#5b2a86', '#e35d2a'], ['#00a3c4', '#111827'], ['#e35d2a', '#243b55']];
+  const autoName = () => {
+    if (!W.name) W.name = 'Aerovías ' + ['del Sur', 'Atlántica', 'Andina', 'Austral', 'Pampa', 'Meridiana', 'del Plata'][U.randi(0, 6)];
+    if (!W.code || W.code.length !== 2) W.code = W.name.replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase() + W.name.split(' ').slice(-1)[0].replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase();
+  };
+  const pickHome = (scn) => {
+    const g = scn.homeDefault || guessHome();
+    const gcc = (E.AP[g] || {}).cc;
+    const cands = [g].concat(E.AIRPORTS.filter(a => a.cc === gcc).sort((a, b) => b.size - a.size).map(a => a.iata), ['AEP', 'EZE', 'MAD', 'BCN', 'MEX', 'BOG', 'SCL', 'LIM']);
+    return cands.find(i => E.AP[i] && scn.homePick(E.AP[i])) || (E.AIRPORTS.filter(scn.homePick).sort((a, b) => b.size - a.size || b.pop - a.pop)[0] || {}).iata;
+  };
+  const found = () => {
+    const G = E.newGame({ scn: W.scn, year: W.year, diff: W.diff, name: W.name.trim(), code: W.code, p: W.p, s: W.s, livery: W.livery, logo: W.logo, home: W.home, model: W.model, settings: { sim: W.sim, hist: W.hist, crises: W.crises, theme: E.themeNow || 'dark' } });
+    E.startGame(G, true);
+  };
+  NG.quick = (scnId) => {
+    if (scnId) W.scn = scnId;
+    const scn = E.SCN[W.scn];
+    autoName();
+    if (W.p === '#1f5fa8' && W.s === '#f2a900') { const c = PAIRS[U.randi(0, PAIRS.length - 1)]; W.p = c[0]; W.s = c[1]; }
+    if (!W.home || !scn.homePick(E.AP[W.home])) W.home = pickHome(scn);
+    if (!W.model) W.model = scn.model;
+    found();
+  };
+  E.A.ngQuick = () => { W.name = ''; W.code = ''; W.home = null; W.model = null; NG.quick('charter72'); };
+  E.A.ngQuickHere = () => NG.quick();
+
   /* ---------- asistente ---------- */
   NG.start = () => { W.step = 0; W.home = null; W.model = null; NG.render(); };
   NG.render = () => {
@@ -58,8 +87,7 @@ E.NG = (() => {
         <div class="row wrap mt12"><span class="small muted">Dificultad</span>${UI.seg('ngDiff', Object.entries(E.DIFFS).map(([k, d]) => ({ v: k, l: d.n })), W.diff)}</div></div>`;
     }
     if (W.step === 1) {
-      if (!W.name) W.name = 'Aerovías ' + ['del Sur', 'Atlántica', 'Andina', 'Austral', 'Pampa', 'Meridiana', 'del Plata'][U.randi(0, 6)];
-      if (!W.code) W.code = W.name.replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase() + W.name.split(' ').slice(-1)[0].replace(/[^A-Za-z]/g, '').slice(0, 1).toUpperCase();
+      autoName();
       const al = { p: W.p, s: W.s, livery: W.livery, logo: W.logo, name: W.name };
       body = `<h1>Tu aerolínea</h1><p class="muted">Nombre, código y librea. La verás en cada avión del mapa y del catálogo.</p>
         <div class="livery-preview mt12" style="--brand:${W.p}">${E.ART.side(previewType(year), al)}</div>
@@ -70,12 +98,7 @@ E.NG = (() => {
         <div class="field mt12"><span>Símbolo de cola</span><div class="swatches">${Object.keys(E.LOGOS).map(k => `<button class="sw ${W.logo === k ? 'on' : ''}" style="width:46px;height:46px;background:${W.p};display:grid;place-items:center" data-a="ngLogo" data-v="${k}" title="${E.LOGOS[k]}"><svg viewBox="0 0 100 100" width="30" height="30">${E.ART.glyph(k, W.s, W.name)}</svg></button>`).join('')}</div></div>`;
     }
     if (W.step === 2) {
-      if (!W.home) {
-        const g = scn.homeDefault || guessHome();
-        const gcc = (E.AP[g] || {}).cc;
-        const cands = [g].concat(E.AIRPORTS.filter(a => a.cc === gcc).sort((a, b) => b.size - a.size).map(a => a.iata), ['AEP', 'EZE', 'MAD', 'BCN', 'MEX', 'BOG', 'SCL', 'LIM']);
-        W.home = cands.find(i => E.AP[i] && scn.homePick(E.AP[i])) || (E.AIRPORTS.filter(scn.homePick).sort((a, b) => b.size - a.size || b.pop - a.pop)[0] || {}).iata;
-      }
+      if (!W.home) W.home = pickHome(scn);
       const q = W.q.toLowerCase();
       const list = E.AIRPORTS.filter(scn.homePick).filter(a => !q || (a.city + a.iata + a.country).toLowerCase().includes(q)).sort((a, b) => a.country.localeCompare(b.country) || b.size - a.size);
       const h = E.AP[W.home];
@@ -90,12 +113,12 @@ E.NG = (() => {
         <div class="list mt12">${Object.entries(E.MODELS).map(([k, m]) => `<button class="item" data-a="ngModel" data-v="${k}" style="${W.model === k ? 'border-color:var(--accent)' : ''}"><div class="grow"><div class="t">${m.n}</div><div class="s">${m.d}</div></div>${W.model === k ? UI.icon('check') : ''}</button>`).join('')}</div>
         <div class="card mt16"><div class="row sp"><div><b>Emergencias en vuelo</b><div class="small muted">Realista: tomás el control de la cabina con la lista de chequeo. Simplificado: decide la tripulación.</div></div>${UI.seg('ngSim', [{ v: 'real', l: 'Realista' }, { v: 'simple', l: 'Simplificado' }], W.sim)}</div>
         <div class="row sp mt12"><span>Eventos históricos</span>${UI.toggle('ngHist', W.hist)}</div><div class="row sp mt8"><span>Crisis y oportunidades aleatorias</span>${UI.toggle('ngCrises', W.crises)}</div></div>
-        <div class="note mt12">Arrancás el ${U.fmtDateL(U.tOf(year, scn.free ? 0 : scn.m, 1))} en ${E.AP[W.home].city} con ${U.money(scn.cash * (scn.free ? E.DIFFS[W.diff].cash : 1))}${scn.fleet.length ? ' y ' + scn.fleet.map(f => f.n + '× ' + E.AC[f.t].short).join(', ') : ' y sin aviones: comprá o alquilá los primeros'}.</div>`;
+        <div class="note mt12">Arrancás el ${U.fmtDateL(U.tOf(year, scn.free ? 0 : scn.m, 1))} en ${E.AP[W.home].city} con ${U.money(scn.cash * (scn.free ? E.DIFFS[W.diff].cash : (W.diff === 'easy' ? 1.6 : W.diff === 'hard' ? 0.7 : 1)))}${scn.fleet.length ? ' y ' + scn.fleet.map(f => f.n + '× ' + E.AC[f.t].short).join(', ') : ' y sin aviones: comprá o alquilá los primeros'}.</div>`;
     }
     el.innerHTML = `<div class="title-bg" style="background:radial-gradient(ellipse at 80% 0%, color-mix(in srgb, ${scn.tone} 30%, transparent), transparent 55%), var(--bg)"></div>
       <div class="title-inner wiz"><div class="row sp"><button class="btn ghost sm" data-a="ngBack">${UI.icon('back')}${W.step ? 'Atrás' : 'Menú'}</button><span class="tiny up muted">${steps[W.step]} · ${W.step + 1}/${steps.length}</span></div>
       <div class="stepper mt8">${steps.map((s, i) => `<i class="${i <= W.step ? 'on' : ''}"></i>`).join('')}</div>${body}
-      <div class="wiz-foot"><span></span><button class="btn primary" data-a="ngNext" style="min-width:160px">${W.step === steps.length - 1 ? UI.icon('plane') + 'Fundar aerolínea' : 'Siguiente'}</button></div></div>`;
+      <div class="wiz-foot">${W.step < steps.length - 1 ? `<button class="btn ghost" data-a="ngQuickHere">Empezar ya</button>` : '<span></span>'}<button class="btn primary" data-a="ngNext" style="min-width:160px">${W.step === steps.length - 1 ? UI.icon('plane') + 'Fundar aerolínea' : 'Siguiente'}</button></div></div>`;
     el.scrollTop = 0;
   };
   E.A.ngScn = (d) => { W.scn = d.v; W.home = null; W.model = null; NG.render(); };
@@ -118,9 +141,7 @@ E.NG = (() => {
     if (W.step === 1) { if (!W.name.trim()) return UI.toast('Poné un nombre', 'warn'); if (W.code.length !== 2) return UI.toast('El código IATA tiene 2 caracteres', 'warn'); }
     if (W.step === 2 && !W.home) return UI.toast('Elegí una base', 'warn');
     if (W.step < 3) { W.step++; NG.render(); return; }
-    const scn = E.SCN[W.scn];
-    const G = E.newGame({ scn: W.scn, year: W.year, diff: W.diff, name: W.name.trim(), code: W.code, p: W.p, s: W.s, livery: W.livery, logo: W.logo, home: W.home, model: W.model, settings: { sim: W.sim, hist: W.hist, crises: W.crises, theme: E.themeNow || 'dark' } });
-    E.startGame(G, true);
+    found();
   };
   return NG;
 })();

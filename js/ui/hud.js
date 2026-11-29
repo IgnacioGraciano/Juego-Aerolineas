@@ -57,13 +57,14 @@ E.HUD = (() => {
     const small = window.innerWidth < 720;
     const el = UI.$('#hSpeed');
     if (small) {
-      el.innerHTML = `<button data-a="speed" data-v="${G.speed ? 0 : (UI.lastSpeed || 1)}" class="${G.speed ? '' : 'on'}" aria-label="Pausa">${UI.icon(G.speed ? 'pause' : 'play')}</button><button data-a="speedCycle" class="${G.speed ? 'on' : ''}" aria-label="Velocidad"><span class="mono tiny" style="font-weight:800">×${[0, 1, 4, 16, 48][G.speed || UI.lastSpeed || 1]}</span></button>`;
+      el.innerHTML = `<button data-a="speed" data-v="${G.speed ? 0 : (UI.lastSpeed || 2)}" class="${G.speed ? '' : 'on'}" aria-label="${G.speed ? 'Pausar' : 'Reanudar'}">${UI.icon(G.speed ? 'pause' : 'play')}</button><button data-a="speedCycle" class="${G.speed ? 'on' : ''}" aria-label="Velocidad"><span class="mono tiny" style="font-weight:800">×${[0, 1, 4, 16, 48][G.speed || UI.lastSpeed || 2]}</span></button>`;
     } else {
       const ics = ['pause', 'play', 'ff', 'fff', 'ffff'];
       const tips = ['Pausa (espacio)', '1 h/s', '4 h/s', '16 h/s', '48 h/s'];
       el.innerHTML = ics.map((ic, i) => `<button data-a="speed" data-v="${i}" class="${G.speed === i ? 'on' : ''}" title="${tips[i]}" aria-label="${tips[i]}">${UI.icon(ic)}</button>`).join('');
     }
   };
+  UI.lastSpeed = UI.lastSpeed || 2; // la primera vez que se da play, el tiempo corre a ×4
   E.A.speed = (d) => {
     const G = E.G; if (!G) return;
     const v = +d.v;
@@ -71,7 +72,7 @@ E.HUD = (() => {
     G.speed = v;
     H.speedUI();
   };
-  E.A.speedCycle = () => { const G = E.G; const cur = G.speed || UI.lastSpeed || 1; const nx = cur >= 4 ? 1 : cur + 1; E.A.speed({ v: nx }); };
+  E.A.speedCycle = () => { const G = E.G; const cur = G.speed || UI.lastSpeed || 2; const nx = cur >= 4 ? 1 : cur + 1; E.A.speed({ v: nx }); };
   E.A.zoom = (d) => E.MAP.zoom(+d.v);
   E.A.centerHome = () => { const G = E.G; const b = E.AP[G.airline.home]; E.MAP.focus(b.lon, b.lat, Math.max(E.MAP.cam.z, 6)); };
   E.A.layers = () => {
@@ -104,6 +105,54 @@ E.HUD = (() => {
     const unread = G.inbox.filter(m => !m.read).length;
     if (unread !== lastBell) { const b = UI.$('#hBell'); b.textContent = unread > 99 ? '99+' : unread; b.classList.toggle('hidden', !unread); lastBell = unread; }
     if (selection) H.card(true);
+    // aviso para dar play: hay aviones asignados pero el tiempo nunca corrió
+    UI.$('#hSpeed').classList.toggle('nudge', !G.speed && !G.stats.flights && G.fleet.some(a => a.route) && !UI.modals.length);
+    if (!G.over && performance.now() - misT > 700) { misT = performance.now(); E.MIS.check(G); }
+    H.mission();
+  };
+
+  /* ---------- píldora de misión (siempre a mano del pulgar) ---------- */
+  let misT = 0, pillKey = '';
+  const short = (v) => v >= 10000 ? U.n0(v / 1000) + ' K' : U.n0(v);
+  H.missionInfo = (G) => {
+    if (G.settings.missions === false || G.over) return null;
+    const p = E.MIS.progress(G);
+    if (p) return { kind: 'mis', icon: p.m.i, k: `Misión ${G.miss.i + 1} de ${E.MIS.LIST.length} · premio ${U.money(E.MIS.reward(G, p.m))}`, t: p.m.t, n: p.need > 1 ? `${short(p.cur)}/${short(p.need)}` : '', frac: p.frac, m: p.m };
+    const scn = E.SCN[G.scn];
+    if (scn && scn.goals.length && !G.won) {
+      const gs = scn.goals.map(g => { let v = 0; try { v = U.clamp(g.f(G), 0, 1); } catch (e) { } return { g, v }; }).filter(x => x.v < 1).sort((a, b) => b.v - a.v);
+      if (gs.length) return { kind: 'goal', icon: 'trophy', k: `Objetivo del escenario${scn.deadline ? ' · hasta ' + scn.deadline : ''}`, t: gs[0].g.t, n: U.pct(gs[0].v), frac: gs[0].v };
+    }
+    return null;
+  };
+  H.mission = () => {
+    const G = E.G, el = UI.$('#mpill'); if (!el) return;
+    const info = H.missionInfo(G);
+    const hide = !info || !UI.$('#fcard').classList.contains('hidden') || (UI.isOpen() && UI.mobile());
+    el.classList.toggle('hidden', hide);
+    document.body.classList.toggle('pill-on', !hide);
+    if (!info) return;
+    const key = [info.t, info.n, info.k, Math.round(info.frac * 100)].join('|');
+    if (key === pillKey) return;
+    pillKey = key;
+    el.className = 'mpill ' + info.kind + (hide ? ' hidden' : '');
+    el.innerHTML = `<span class="mp-ic">${UI.icon(info.icon)}</span><span class="grow"><span class="mp-k">${info.k}</span><span class="mp-t">${U.esc(info.t)}</span></span>${info.n ? `<span class="mp-n mono">${info.n}</span>` : ''}<span class="chev">${UI.icon('chev')}</span><i class="mp-bar" style="width:${Math.round(info.frac * 100)}%"></i>`;
+  };
+  // acción de la misión activa
+  E.A.missionGo = () => {
+    const G = E.G; const info = H.missionInfo(G); if (!info) return;
+    if (info.kind === 'goal') return UI.root('goals');
+    const a = info.m.a;
+    if (a === 'suggest') return E.MOD.suggest();
+    if (a === 'speedUp') {
+      if (!G.speed) { E.A.speed({ v: UI.lastSpeed || 2 }); UI.toast('El tiempo corre · tocá ⏸ para pausar', '', 'clock'); }
+      else if (G.speed < 3) { E.A.speed({ v: 3 }); UI.toast('Velocidad ×16: un mes pasa en 45 segundos', '', 'clock'); }
+      else UI.toast(info.m.d, '', 'info');
+      return;
+    }
+    if (a === 'openPrices') { const r = G.routes.filter(x => E.FL.routeFreq(G, x) > 0).sort((x, y) => (y.dem ? y.dem.lfAll : 0) - (x.dem ? x.dem.lfAll : 0))[0]; if (!r) return E.MOD.suggest(); UI.root('routes'); return UI.open('route', { id: r.id, tab: 'price' }); }
+    const views = { openUsed: 'used', openFinance: 'finance', openRoutes: 'routes', openResearch: 'research', openBuy: 'buy' };
+    if (views[a]) UI.root(views[a]);
   };
 
   /* ---------- tarjeta de selección del mapa ---------- */

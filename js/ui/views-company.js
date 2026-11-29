@@ -99,7 +99,7 @@
     h += `<div class="note mt8">Cubrirte protege contra subas (crisis del petróleo, guerras), pero si el precio baja pagás más que la competencia.</div>`;
     return h;
   };
-  E.IN.hedgePct = (el) => { E.UIS.hedge.pct = +el.value; el.parentElement.querySelector('.val').textContent = U.pct(+el.value); };
+  E.IN.hedgePct = (el) => { E.UIS.hedge.pct = +el.value; UI.row(el).querySelector('.val').textContent = U.pct(+el.value); };
   E.A.hedgeM = (d) => { E.UIS.hedge.months = +d.v; UI.render(); };
   E.A.buyHedge = () => {
     const G = E.G, H = E.UIS.hedge; const price = G.econ.fuel * G.econ.cpi;
@@ -140,7 +140,7 @@
     return h;
   };
   E.A.ipo = async (d) => { const G = E.G; if (!await UI.confirm('¿Salir a la bolsa?', `Vendés el ${U.pct(+d.v)} de la compañía.`, 'Tocar la campana')) return; const c = E.EC.ipo(G, +d.v); if (c) UI.toast('¡Salida a bolsa! Recaudaste ' + U.money(c), 'good', 'trophy'); UI.render(); };
-  E.IN.payout = (el, type) => { el.parentElement.querySelector('.val').textContent = U.pct(+el.value); if (type === 'change') E.G.fin.stock.payout = +el.value; };
+  E.IN.payout = (el, type) => { UI.row(el).querySelector('.val').textContent = U.pct(+el.value); if (type === 'change') E.G.fin.stock.payout = +el.value; };
   E.A.issue = async (d) => { if (!await UI.confirm('¿Emitir acciones?', 'Tu participación se diluye.', 'Emitir')) return; const c = E.EC.issue(E.G, +d.v); UI.toast('Recaudaste ' + U.money(c), 'good'); UI.render(); };
   E.A.buyback = (d) => { const G = E.G; if (G.cash < +d.v) return UI.toast('Caja insuficiente', 'bad'); E.EC.buyback(G, +d.v); UI.toast('Recompra ejecutada', 'good'); UI.render(); };
 
@@ -172,7 +172,7 @@
   };
   E.A.campType = (d) => { E.UIS.camp.type = d.v; UI.render(); };
   E.IN.campRegion = (el) => { E.UIS.camp.region = el.value; };
-  E.IN.campBudget = (el) => { E.UIS.camp.budget = +el.value; el.parentElement.querySelector('.val').textContent = U.money(+el.value * E.G.econ.cpi); UI.$('#campTot').textContent = U.money(+el.value * E.UIS.camp.weeks * E.G.econ.cpi); };
+  E.IN.campBudget = (el) => { E.UIS.camp.budget = +el.value; UI.row(el).querySelector('.val').textContent = U.money(+el.value * E.G.econ.cpi); UI.$('#campTot').textContent = U.money(+el.value * E.UIS.camp.weeks * E.G.econ.cpi); };
   E.A.campWeeks = (d) => { E.UIS.camp.weeks = +d.v; UI.render(); };
   E.A.launchCamp = () => { const G = E.G, C = E.UIS.camp; G.mkt.campaigns.push({ id: U.uid(G, 'c'), type: C.type, region: C.region, budget: C.budget, until: G.t + C.weeks * 168 }); UI.toast('Campaña lanzada', 'good', 'mega'); UI.render(); };
   E.A.stopCamp = (d) => { E.G.mkt.campaigns = E.G.mkt.campaigns.filter(c => c.id !== d.v); UI.render(); };

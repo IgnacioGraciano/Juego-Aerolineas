@@ -112,6 +112,110 @@ E.MOD = (() => {
     UI.refresh(true);
   };
 
+  /* ---------- rutas recomendadas: abrir y asignar en un toque ---------- */
+  M.idle = (G) => G.fleet.filter(a => !a.route && a.status === 'active' && !a.sellAfter && !a.returnAfter);
+  M.recommend = (G, n = 4) => {
+    const idle = M.idle(G);
+    if (!idle.length) return [];
+    const types = [];
+    idle.forEach(a => { if (!types.some(x => x.type === a.type)) types.push(a); });
+    const maxR = Math.max(...types.map(a => E.AC[a.type].rng));
+    const served = new Set(G.routes.map(r => r.key));
+    const out = [];
+    Object.keys(G.bases).forEach(b => {
+      const B = E.AP[b];
+      const cands = E.AIRPORTS.filter(x => x.iata !== b && !served.has(E.D.mkey(b, x.iata)) && U.dist(B, x) > 120 && U.dist(B, x) < maxR * 0.95 && E.R.allowed(G, b, x.iata).ok)
+        .map(x => ({ x, p: E.D.estimate(G, b, x.iata).potential })).sort((p, q) => q.p - p.p).slice(0, 8);
+      cands.forEach(c => {
+        const r = E.R.create(G, b, c.x.iata, true);
+        if (!r) return;
+        let best = null;
+        types.forEach(ac => {
+          if (!E.F.canFly(G, ac, r.a, r.b).ok) return;
+          const max = E.FL.maxFreq(G, ac, r);
+          const f = U.clamp(Math.round(c.p * 0.6 * 7 / Math.max(1, E.F.seats(ac).total)), 1, max);
+          if (E.R.slotCheck(G, r, f).length) return;
+          const est = M.estAssign(G, ac, r, f);
+          if (!best || est.week > best.week) best = { ac, f, week: est.week, lf: est.lf };
+        });
+        G.routes = G.routes.filter(x => x !== r);
+        if (best) out.push(Object.assign({ a: r.a, b: r.b, d: r.d, pot: c.p }, best));
+      });
+    });
+    return out.sort((p, q) => q.week - p.week).slice(0, n);
+  };
+  M.suggestHTML = (G) => {
+    const idle = M.idle(G);
+    if (!idle.length) {
+      const inDelivery = G.orders.length;
+      return `<div class="kicker">Rutas recomendadas</div><h2>No tenés aviones libres</h2><p>${inDelivery ? `Tenés ${inDelivery} avión(es) en camino. Mientras tanto, ` : ''}conseguí uno: el mercado de usados entrega en 1 a 3 semanas y el leasing nuevo en 5 a 9.</p>
+        <div class="btns mt12"><button class="btn primary" data-a="sugGo" data-v="used">${UI.icon('tag')}Ver usados</button><button class="btn" data-a="sugGo" data-v="buy">Catálogo nuevo</button><button class="btn ghost" data-a="mClose">Cerrar</button></div>`;
+    }
+    const recs = M.recommend(G);
+    const list = recs.length ? recs.map((x, i) => `<button class="rec" data-a="recPick" data-a2="${x.a}" data-b="${x.b}" data-ac="${x.ac.id}" data-f="${x.f}">
+        <div class="row sp"><span class="mono rec-r">${x.a} → ${x.b}</span><span class="mono ${x.week >= 0 ? 'good' : 'bad'} rec-w">${U.signed(x.week)}<small>/sem</small></span></div>
+        <div class="s">${U.esc(E.AP[x.b].city)} · ${U.km(x.d)} · ${E.AC[x.ac.type].short} ${x.f}×/sem · ocupación ${U.pct(x.lf)}</div>
+        <span class="rec-cta">${i === 0 ? UI.icon('star') + 'Mejor opción · ' : ''}Abrir y asignar</span></button>`).join('')
+      : `<div class="empty">No encontramos destinos rentables al alcance de tus aviones libres. Probá abrir otra base o elegí el destino a mano.</div>`;
+    return `<div class="kicker">Rutas recomendadas</div><h2>¿A dónde volamos?</h2><p>${idle.length} avión(es) libre(s). Estimación con la demanda de hoy, sin leasing ni personal.</p>
+      <div class="list">${list}</div>
+      <div class="btns mt12"><button class="btn" data-a="sugGo" data-v="manual">${UI.icon('search')}Elegir otro destino</button><button class="btn ghost" data-a="mClose">Cerrar</button></div>`;
+  };
+  M.suggest = () => {
+    const G = E.G;
+    const open = UI.modals.find(x => x.sug);
+    if (open) { open.box.innerHTML = M.suggestHTML(G); return; }
+    const m = UI.modal(M.suggestHTML(G), { cls: 'sug' });
+    m.sug = true;
+  };
+  E.A.suggest = () => M.suggest();
+  E.A.sugGo = (d, el) => {
+    E.A.mClose(d, el);
+    const G = E.G;
+    if (d.v === 'used') UI.root('used');
+    else if (d.v === 'buy') UI.root('buy');
+    else E.A.newRouteFrom({ v: G.airline.home });
+  };
+  E.A.recPick = (d, el) => {
+    const G = E.G;
+    const ac = G.fleet.find(a => a.id === d.ac);
+    if (!ac) return M.suggest();
+    const r = E.R.create(G, d.a2, d.b);
+    if (!r) return UI.toast('No se pudo abrir la ruta', 'bad');
+    const res = E.FL.assign(G, ac, r, +d.f);
+    if (!res.ok) {
+      if (res.slots) { E.A.mClose(d, el); M.slots(res.slots[0].iata, res.slots[0].need - res.slots[0].held); }
+      return UI.toast(res.why, 'warn');
+    }
+    E.D.routeDemand(G, r); E.ST.required(G);
+    UI.toast(`${ac.reg} vuela ${r.a}–${r.b}: ${res.freq}×/sem`, 'good', 'plane');
+    if (!G.speed && !G.stats.flights) { E.A.speed({ v: UI.lastSpeed || 2 }); setTimeout(() => UI.toast('El tiempo corre a ×4 · tocá ⏸ para pausar', '', 'clock'), 900); }
+    E.MIS.check(G);
+    if (M.idle(G).length) M.suggest();
+    else { E.A.mClose(d, el); if (!UI.isOpen() || window.innerWidth >= 960) E.MAP.fit([E.AP[r.a], E.AP[r.b]]); }
+    UI.refresh(true);
+  };
+
+  /* ---------- bienvenida: la primera misión ---------- */
+  M.welcome = () => {
+    const G = E.G;
+    const idle = M.idle(G), home = E.AP[G.airline.home];
+    const flying = G.fleet.some(a => a.route);
+    let body, cta;
+    if (flying) { body = `Tu red ya tiene aviones asignados en ${U.esc(home.city)}. Tocá «¡A volar!» y mirá cómo despegan. Arriba a la derecha pausás o acelerás.`; cta = `<button class="btn primary" data-a="welGo" data-v="fly">${UI.icon('play')}¡A volar!</button>`; }
+    else if (idle.length) { body = `Tenés ${idle.length} ${idle.length > 1 ? 'aviones esperando' : 'avión esperando'} en ${U.esc(home.city)}. Elegí un destino recomendado y en un toque abrís la ruta y asignás el avión.`; cta = `<button class="btn primary" data-a="welGo" data-v="sug">${UI.icon('route')}Ver rutas recomendadas</button>`; }
+    else { body = `Todavía no tenés aviones. El mercado de usados entrega en 1 a 3 semanas: es la forma más rápida de empezar a volar.`; cta = `<button class="btn primary" data-a="welGo" data-v="used">${UI.icon('tag')}Ver aviones usados</button>`; }
+    UI.modal(`<div class="ev-icon">${UI.icon('flag')}</div><div class="kicker">Tu primera misión</div><h2>${U.esc(G.airline.name)} está lista</h2><p>${body}</p>
+      <div class="note">Cumplí misiones cortas para ganar premios en efectivo. La misión activa siempre está abajo, sobre el mapa.</div>
+      <div class="btns mt16">${cta}<button class="btn ghost" data-a="welGo" data-v="">Explorar por mi cuenta</button></div>`, { cls: 'welcome' });
+  };
+  E.A.welGo = (d, el) => {
+    E.A.mClose(d, el);
+    if (d.v === 'sug') M.suggest();
+    else if (d.v === 'used') UI.root('used');
+    else if (d.v === 'fly') E.A.speed({ v: UI.lastSpeed || 2 });
+  };
+
   /* ---------- negociación de slots ---------- */
   M.slots = (iata, need) => {
     const G = E.G; const a = E.AP[iata];

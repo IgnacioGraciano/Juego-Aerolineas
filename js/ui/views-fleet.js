@@ -106,7 +106,7 @@ E.UIS = { cab: {}, buy: { cat: 'all', sort: 'year', show: 'avail' } };
   };
   E.IN.acFreq = (el, type) => {
     const ac = E.G.fleet.find(a => a.id === el.dataset.id);
-    el.parentElement.querySelector('.val').textContent = el.value + '×';
+    UI.row(el).querySelector('.val').textContent = el.value + '×';
     if (type === 'change') { const r = E.G.routes.find(x => x.id === ac.route); const res = E.FL.assign(E.G, ac, r, +el.value); if (!res.ok) UI.toast(res.why, 'bad'); E.ST.required(E.G); UI.render(); }
   };
   E.A.unassignAc = async (d) => { const ac = E.G.fleet.find(a => a.id === d.v); if (await UI.confirm('¿Quitar de la ruta?', 'El avión terminará el tramo actual y quedará en tierra.', 'Quitar')) { E.FL.unassign(E.G, ac); E.ST.required(E.G); UI.render(); } };
