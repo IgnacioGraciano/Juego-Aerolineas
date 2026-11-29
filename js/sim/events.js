@@ -81,7 +81,7 @@ E.X = (() => {
   X.scale = (G) => Math.max(0.6e6 * G.econ.cpi, E.EC.revenue12(G) / 12);
   X.routeCountries = (G) => [...new Set(G.routes.flatMap(r => [E.AP[r.a].cc, E.AP[r.b].cc]))];
   X.ground = (G, ac, days, why) => { if (ac.status === 'delivery') return; ac.status = 'grounded'; ac.why = why; ac.until = Math.max(ac.until || 0, G.t + days * 24); };
-  X.myCompetitors = (G) => [...new Set(G.routes.flatMap(r => (G.markets[r.key] ? G.markets[r.key].comps.map(c => c.name) : [])))];
+  X.myCompetitors = (G) => [...new Set(G.routes.flatMap(r => (G.markets[r.key] ? G.markets[r.key].comps.filter(c => !c.rival).map(c => c.name) : [])))];
   X.removeCompetitor = (G, name) => { Object.values(G.markets).forEach(m => m.comps = m.comps.filter(c => c.name !== name)); };
   X.fireSale = (G, name) => {
     const yf = U.yearF(G.t);

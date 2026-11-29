@@ -50,7 +50,12 @@
       E.SAVE.save(G, 'auto');
       // en celular el mapa queda a la vista: la bienvenida propone la primera misión
       setTimeout(() => { if (!UI.mobile()) UI.root('home'); E.MOD.welcome(); }, 350);
-    } else { G.speed = 0; UI.toast('Partida cargada · ' + U.fmtDate(G.t), 'good'); }
+    } else {
+      G.speed = 0;
+      // al volver: resumen de la última sesión y lo que espera ahora
+      if (!E.sessionSummary()) UI.toast('Partida cargada · ' + U.fmtDate(G.t), 'good');
+    }
+    G.sess = E.sessSnap(G);
     E.HUD.speedUI();
   };
   E.toTitle = () => {
@@ -87,6 +92,10 @@
   E.stamp = (x) => { stampQ.push(x); if (stampQ.length > 3) stampQ.shift(); stampNext(); };
   E.bus.on('achievement', (a) => { E.stamp({ k: 'Logro desbloqueado', t: a.n, icon: 'trophy', cls: 'ach' }); });
   E.bus.on('mission', (x) => { if (!E.G) return; E.stamp({ k: '¡Misión cumplida!', t: x.m.t, amt: x.amt, icon: 'check', cls: 'mis' }); });
+  E.bus.on('contract', (x) => { if (E.G && x.ok) E.stamp({ k: 'Contrato cumplido', t: x.c.title + (E.G.ct.streak > 1 ? ` · racha ${E.G.ct.streak}` : ''), amt: x.amt, icon: 'flag', cls: 'mis' }); });
+  E.bus.on('contract:offer', (o) => { if (E.G) setTimeout(() => UI.toast(`<b>Nueva oferta:</b> ${U.esc(o.title)} · +${U.money(o.reward * E.CT.bonus(E.G))}`, '', 'flag'), 400); });
+  E.bus.on('rival', (x) => { if (E.G && x.lead === 'me') E.stamp({ k: `¡Superaste a ${E.G.rival.name}!`, t: 'Más pasajeros que tu rival este mes', icon: 'trophy', cls: 'ach' }); });
+  E.bus.on('record', (x) => { if (E.G) setTimeout(() => UI.toast(`<b>Récord:</b> tu mejor mes, ${U.signed(x.v)}`, 'good', 'star'), 1200); });
   E.bus.on('research', (r) => { E.SND.good(); });
   // cierre de mes: autoguardado y un resumen corto para marcar el ritmo
   E.bus.on('month', () => {

@@ -33,6 +33,7 @@ E.HUD = (() => {
       <button class="mbtn" data-a="zoom" data-v="1.6" aria-label="Acercar">${UI.icon('plus')}</button>
       <button class="mbtn" data-a="zoom" data-v="0.62" aria-label="Alejar">${UI.icon('minus')}</button>
       <button class="mbtn" data-a="centerHome" aria-label="Centrar en la base">${UI.icon('target')}</button>
+      <button class="mbtn ctb hidden" id="ctBtn" data-a="contracts" aria-label="Contratos">${UI.icon('flag')}<span class="dot hidden" id="ctBadge"></span></button>
       <div id="layersPop" class="layers hidden"></div>`;
     H.speedUI();
     H.update(true);
@@ -105,6 +106,12 @@ E.HUD = (() => {
     const unread = G.inbox.filter(m => !m.read).length;
     if (unread !== lastBell) { const b = UI.$('#hBell'); b.textContent = unread > 99 ? '99+' : unread; b.classList.toggle('hidden', !unread); lastBell = unread; }
     if (selection) H.card(true);
+    // botón de contratos con la cantidad de ofertas nuevas
+    if (G.ct) {
+      const n = G.ct.offers.length, show = G.settings.contracts !== false && (n || G.ct.active.length || G.ct.done || G.ct.failed);
+      const b = UI.$('#ctBtn'), dot = UI.$('#ctBadge');
+      if (b) { b.classList.toggle('hidden', !show); dot.textContent = n; dot.classList.toggle('hidden', !n); }
+    }
     // aviso para dar play: hay aviones asignados pero el tiempo nunca corrió
     UI.$('#hSpeed').classList.toggle('nudge', !G.speed && !G.stats.flights && G.fleet.some(a => a.route) && !UI.modals.length);
     if (!G.over && performance.now() - misT > 700) { misT = performance.now(); E.MIS.check(G); }
@@ -117,7 +124,7 @@ E.HUD = (() => {
   H.missionInfo = (G) => {
     if (G.settings.missions === false || G.over) return null;
     const p = E.MIS.progress(G);
-    if (p) return { kind: 'mis', icon: p.m.i, k: `Misión ${G.miss.i + 1} de ${E.MIS.LIST.length} · premio ${U.money(E.MIS.reward(G, p.m))}`, t: p.m.t, n: p.need > 1 ? `${short(p.cur)}/${short(p.need)}` : '', frac: p.frac, m: p.m };
+    if (p) return { kind: 'mis', icon: p.m.i, k: `${E.MIS.label(G)} · premio ${U.money(E.MIS.reward(G, p.m))}`, t: p.m.t, n: p.need > 1 ? `${short(p.cur)}/${short(p.need)}` : '', frac: p.frac, m: p.m };
     const scn = E.SCN[G.scn];
     if (scn && scn.goals.length && !G.won) {
       const gs = scn.goals.map(g => { let v = 0; try { v = U.clamp(g.f(G), 0, 1); } catch (e) { } return { g, v }; }).filter(x => x.v < 1).sort((a, b) => b.v - a.v);
@@ -151,7 +158,7 @@ E.HUD = (() => {
       return;
     }
     if (a === 'openPrices') { const r = G.routes.filter(x => E.FL.routeFreq(G, x) > 0).sort((x, y) => (y.dem ? y.dem.lfAll : 0) - (x.dem ? x.dem.lfAll : 0))[0]; if (!r) return E.MOD.suggest(); UI.root('routes'); return UI.open('route', { id: r.id, tab: 'price' }); }
-    const views = { openUsed: 'used', openFinance: 'finance', openRoutes: 'routes', openResearch: 'research', openBuy: 'buy' };
+    const views = { openUsed: 'used', openFinance: 'finance', openRoutes: 'routes', openResearch: 'research', openBuy: 'buy', openService: 'service', openContracts: 'contracts', openHome: 'home' };
     if (views[a]) UI.root(views[a]);
   };
 
@@ -205,6 +212,7 @@ E.HUD = (() => {
       el.innerHTML = `
         <div class="row sp"><div><div class="row"><span class="mono" style="font-size:20px;font-weight:800">${a.iata}</span>${base ? UI.chip('Tu base', 'brand') : ''}</div><div class="small muted">${a.city} · ${a.country}</div></div><button class="iconbtn" data-a="cardClose">${UI.icon('x')}</button></div>
         <div class="grid3 mt8"><div><div class="tiny muted">Clima</div>${UI.wx(w)}</div><div><div class="tiny muted">Rutas tuyas</div><div class="mono">${rs.length}</div></div><div><div class="tiny muted">Tamaño</div><div class="mono">${'●'.repeat(a.size)}${'○'.repeat(5 - a.size)}</div></div></div>
+        ${(E.CT.at(G, a.iata) || []).map(c => `<button class="ct-chip mt8" data-a="contracts">${UI.icon('flag')}<span><b>${U.esc(c.title)}</b> · ${c.start ? `${c.kind === 'corp' ? U.n0(c.prog) + '/' + U.n0(c.need) + ' pax' : c.prog + '/' + c.need}` : 'oferta'} · +${U.money(c.reward * E.CT.bonus(G))}</span></button>`).join('')}
         <div class="btns mt12"><button class="btn sm" data-a="openAirport" data-v="${a.iata}">Ver aeropuerto</button>${base ? `<button class="btn sm primary" data-a="newRouteFrom" data-v="${a.iata}">${UI.icon('plus')}Nueva ruta</button>` : Object.keys(G.bases).some(b => E.R.allowed(G, b, a.iata).ok) ? `<button class="btn sm primary" data-a="newRouteTo" data-v="${a.iata}">${UI.icon('plus')}Volar aquí</button>` : ''}</div>`;
     }
     if (!live) el.classList.remove('hidden');

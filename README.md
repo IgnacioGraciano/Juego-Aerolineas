@@ -36,7 +36,10 @@ Primeros pasos dentro del juego:
 - **Crisis**: 28 crisis con decisiones (huelgas de ATC, equipaje perdido, demandas, virales, fusiones) y 20 hechos históricos contados como portadas de diario.
 - **Investigación**: 39 tecnologías en 6 ramas.
 - **Reputación**: puntualidad, servicio, seguridad y marca; si la puntualidad cae debajo del umbral, los pasajeros de negocios se van.
-- **Misiones**: 12 metas cortas encadenadas (primera ruta, 10 vuelos, ajustar una tarifa, sumar un avión, cerrar un mes en verde…) con premio, siempre visibles sobre el mapa. Después toman la posta los objetivos del escenario.
+- **Misiones**: 12 metas cortas encadenadas (primera ruta, 10 vuelos, ajustar una tarifa, sumar un avión, cerrar un mes en verde…) con premio, siempre visibles sobre el mapa. Después se generan sin fin, a la medida de la empresa.
+- **Contratos**: cada 2 a 3 semanas de juego llega una oferta con tiempo límite (eventos en ciudades que suben la demanda, contratos corporativos, sellos de puntualidad), marcada con un banderín en el mapa. Las rachas suben los premios.
+- **Rival**: una aerolínea con nombre que crece, entra a tus mejores rutas, baja precios y tropieza; el Resumen muestra el duelo mes a mes.
+- **Estrellas**: de 1 a 3 por escenario según cuánto tiempo te sobre, con récords guardados en el navegador. Al volver a una partida, un resumen de tu última sesión.
 - **Escenarios**: charter regional en 1972, desregulación en EE. UU. en 1978, aerolínea de bandera al borde de la quiebra con hiperinflación en 1989, low-cost europea en 1995, superconectora del Golfo en 2004, pandemia en 2020 y partida libre.
 - Mapa del mundo con día y noche en tiempo real, luces de ciudades, rutas por arco de círculo máximo y aviones animados con estelas. Libreas generadas por tipo de avión. Temas Noche y Carta. 17 logros, informe anual, sonido sintetizado.
 - Guardado automático y en tres ranuras (localStorage), exportación e importación de partidas. El formato lleva número de versión (`E.SAVE_V`) y las partidas viejas se migran al cargarlas.

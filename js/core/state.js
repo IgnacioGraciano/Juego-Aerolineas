@@ -24,7 +24,7 @@ E.newGame = (o) => {
   const G = {
     v: E.SAVE_V, t: t0, t0, speed: 0, lastDay: U.dayIdx(t0), lastMonth: null, ids: 0,
     scn: scn.id, diff: o.diff || 'normal',
-    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false, missions: true, floaters: true }, scn.settings || {}, o.settings || {}),
+    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false, missions: true, floaters: true, contracts: true, rival: true }, scn.settings || {}, o.settings || {}),
     airline: { name: o.name || 'Aerolínea', code: (o.code || 'XX').toUpperCase(), p: o.p || '#1f5fa8', s: o.s || '#f2a900', livery: o.livery || 'moderna', logo: o.logo || 'ala', home: home.iata, cc: home.cc, region: home.region, model: o.model || scn.model, founded: t0 },
     cash: 0,
     bases: {}, fleet: [], orders: [], used: [], routes: [], markets: {}, slots: {},
@@ -75,6 +75,9 @@ E.newGame = (o) => {
   E.STAFF_KEYS.forEach(k => G.staff[k].n = Math.ceil(req[k] * 1.05 + (k === 'pilots' ? 4 : 2)));
   // eventos históricos ya ocurridos no se disparan
   E.HIST.forEach(h => { if (U.tOf(h.y, h.m, h.d) < t0) G.ev.hist[h.id] = true; });
+  // contratos y aerolínea rival
+  E.CT.init(G);
+  E.RV.init(G);
   // mods permanentes de eventos pasados importantes
   if (year > 1979) { E.X.mod(G, { k: 'fare', scope: { region: 'NA' }, v: 0.88, days: 99999, label: 'Desregulación' }); E.X.mod(G, { k: 'demand', scope: { region: 'NA' }, v: 1.1, days: 99999, label: 'Desregulación' }); }
   if (year > 1993) E.X.mod(G, { k: 'demand', scope: { region: 'EU' }, v: 1.08, days: 99999, label: 'Mercado único' });
@@ -120,7 +123,7 @@ E.autoNetwork = (G, n) => {
 
 /* ---------- Guardado ---------- */
 // versión del formato de guardado: subirla cuando cambie la estructura y agregar el paso en E.SAVE.migrate
-E.SAVE_V = 4;
+E.SAVE_V = 5;
 E.SAVE = {
   key: s => 'estela.save.' + s,
   list() {
@@ -151,14 +154,37 @@ E.SAVE = {
   },
   remove(slot) { try { localStorage.removeItem(this.key(slot)); localStorage.removeItem(this.key(slot) + '.meta'); } catch (e) { } },
   migrate(G) {
-    G.settings = Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, missions: true, floaters: true }, G.settings || {});
+    G.settings = Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, missions: true, floaters: true, contracts: true, rival: true }, G.settings || {});
     G.flags = G.flags || {}; G.offers = G.offers || []; G.subsidies = G.subsidies || [];
     const v = G.v || 1;
     // v3 → v4: misiones cortas. Las metas que la partida ya cumplió se saltean sin premio al activarse.
     if (v < 4) { G.miss = G.miss || { i: 0, b: null, done: 0, total: 0 }; }
+    // v4 → v5: contratos, aerolínea rival, récord de mejor mes y resumen de sesión
+    if (v < 5) {
+      if (!G.ct) E.CT.init(G);
+      if (!G.rival) { E.RV.init(G); const h = G.fin.hist[G.fin.hist.length - 1]; if (h && h.pax) { G.rival.pax = h.pax * 0.9; G.rival.fleet = Math.max(3, G.fleet.length * 0.9); } }
+      G.stats.bestMonth = G.stats.bestMonth || Math.max(0, ...G.fin.hist.map(m => E.EC.profitOf(m)));
+      G.miss.gen = G.miss.gen || null;
+    }
     G.v = Math.max(v, E.SAVE_V);
     return G;
   },
   exportText(G) { return JSON.stringify(G); },
   importText(txt) { const G = JSON.parse(txt); if (!G || !G.airline || !G.fleet) throw new Error('Archivo inválido'); return E.SAVE.migrate(G); }
+};
+
+/* ---------- Récords por escenario (estrellas), guardados aparte de las partidas ---------- */
+E.REC = {
+  key: 'estela.records',
+  all() { try { return JSON.parse(localStorage.getItem(this.key) || '{}') || {}; } catch (e) { return {}; } },
+  get(scn) { return this.all()[scn] || null; },
+  // guarda solo si mejora: más estrellas, o las mismas en menos años
+  put(scn, r) {
+    const all = this.all(), old = all[scn];
+    if (old && (old.stars > r.stars || (old.stars === r.stars && old.years <= r.years))) return false;
+    all[scn] = r;
+    try { localStorage.setItem(this.key, JSON.stringify(all)); } catch (e) { return false; }
+    return true;
+  },
+  total() { return Object.values(this.all()).reduce((s, r) => s + (r.stars || 0), 0); }
 };

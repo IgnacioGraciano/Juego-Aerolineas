@@ -29,6 +29,7 @@ E.NG = (() => {
           ${saves.length > 1 ? `<button class="btn" data-a="ngSaves">${UI.icon('save')}Cargar partida</button>` : ''}
           <button class="btn ghost" data-a="ngImport">${UI.icon('inbox')}Importar partida</button>
         </div>
+        ${E.REC.total() ? `<div class="tiny muted mt12">${UI.icon('star')} Estrellas ganadas: <b>${E.REC.total()}</b> de ${E.SCENARIOS.filter(x => x.deadline).length * 3}. Elegí «Nueva aerolínea a medida» para ver tus récords por escenario.</div>` : ''}
         <div class="saves" id="ngSaves"></div>
         <p class="tiny muted" style="margin-top:auto;padding-top:30px">Jugable en celular y computadora. Datos de mapa: Natural Earth. Aviones y aeropuertos reales; aerolíneas competidoras ficticias.</p>
       </div>
@@ -81,8 +82,8 @@ E.NG = (() => {
     let body = '';
     if (W.step === 0) {
       body = `<h1>Elegí tu historia</h1><p class="muted">Cada escenario arranca en un momento distinto de la aviación, con sus aviones, precios y crisis.</p>
-        <div class="scn-grid mt12">${E.SCENARIOS.map(s => `<button class="scn ${W.scn === s.id ? 'on' : ''}" data-a="ngScn" data-v="${s.id}"><div class="era" style="background:linear-gradient(135deg, ${s.tone}, color-mix(in srgb, ${s.tone} 45%, #000))">${s.era}<small>${s.n}</small></div><div class="bd"><span>${s.sub}</span></div></button>`).join('')}</div>
-        <div class="card mt16"><b>${scn.n}</b><p class="small muted">${scn.desc}</p>${scn.goals.length ? `<div class="small"><b>Objetivos${scn.deadline ? ' (hasta ' + scn.deadline + ')' : ''}:</b><br>${scn.goals.map(g => '· ' + g.t).join('<br>')}</div>` : ''}
+        <div class="scn-grid mt12">${E.SCENARIOS.map(s => `<button class="scn ${W.scn === s.id ? 'on' : ''}" data-a="ngScn" data-v="${s.id}"><div class="era" style="background:linear-gradient(135deg, ${s.tone}, color-mix(in srgb, ${s.tone} 45%, #000))">${s.era}<small>${s.n}</small>${s.deadline ? `<span class="scn-stars" aria-label="Récord: ${(E.REC.get(s.id) || {}).stars || 0} de 3 estrellas">${'★'.repeat((E.REC.get(s.id) || {}).stars || 0)}${'☆'.repeat(3 - ((E.REC.get(s.id) || {}).stars || 0))}</span>` : ''}</div><div class="bd"><span>${s.sub}</span></div></button>`).join('')}</div>
+        <div class="card mt16"><b>${scn.n}</b><p class="small muted">${scn.desc}</p>${scn.goals.length ? `<div class="small"><b>Objetivos${scn.deadline ? ' (hasta ' + scn.deadline + ')' : ''}:</b><br>${scn.goals.map(g => '· ' + g.t).join('<br>')}</div>` : ''}${scn.deadline ? `<div class="small mt8 muted">${UI.icon('star')} Una estrella si los cumplís antes del plazo, dos con un cuarto del tiempo de sobra y tres con la mitad.${E.REC.get(scn.id) ? ` Tu récord: <b>${'★'.repeat(E.REC.get(scn.id).stars)}${'☆'.repeat(3 - E.REC.get(scn.id).stars)}</b> con ${U.esc(E.REC.get(scn.id).name)}.` : ''}</div>` : ''}
         ${scn.free ? `<div class="row wrap mt12"><span class="small muted">Año de inicio</span>${UI.seg('ngYear', E.FREE_YEARS.map(y => ({ v: y, l: y })), W.year)}</div>` : ''}
         <div class="row wrap mt12"><span class="small muted">Dificultad</span>${UI.seg('ngDiff', Object.entries(E.DIFFS).map(([k, d]) => ({ v: k, l: d.n })), W.diff)}</div></div>`;
     }

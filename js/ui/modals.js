@@ -124,8 +124,10 @@ E.MOD = (() => {
     const out = [];
     Object.keys(G.bases).forEach(b => {
       const B = E.AP[b];
-      const cands = E.AIRPORTS.filter(x => x.iata !== b && !served.has(E.D.mkey(b, x.iata)) && U.dist(B, x) > 120 && U.dist(B, x) < maxR * 0.95 && E.R.allowed(G, b, x.iata).ok)
-        .map(x => ({ x, p: E.D.estimate(G, b, x.iata).potential })).sort((p, q) => q.p - p.p).slice(0, 8);
+      const ok = x => x.iata !== b && !served.has(E.D.mkey(b, x.iata)) && U.dist(B, x) > 120 && U.dist(B, x) < maxR * 0.95 && E.R.allowed(G, b, x.iata).ok;
+      // los destinos con contrato (eventos) entran siempre a la lista
+      const ctIatas = new Set((E.CT ? E.CT.list(G) : []).filter(c => c.kind === 'event').map(c => c.iata));
+      const cands = E.AIRPORTS.filter(ok).map(x => ({ x, p: E.D.estimate(G, b, x.iata).potential, ct: ctIatas.has(x.iata) })).sort((p, q) => (q.ct - p.ct) || q.p - p.p).slice(0, 8 + Math.min(3, ctIatas.size));
       cands.forEach(c => {
         const r = E.R.create(G, b, c.x.iata, true);
         if (!r) return;
@@ -139,10 +141,11 @@ E.MOD = (() => {
           if (!best || est.week > best.week) best = { ac, f, week: est.week, lf: est.lf };
         });
         G.routes = G.routes.filter(x => x !== r);
-        if (best) out.push(Object.assign({ a: r.a, b: r.b, d: r.d, pot: c.p }, best));
+        if (best) out.push(Object.assign({ a: r.a, b: r.b, d: r.d, pot: c.p, ct: c.ct }, best));
       });
     });
-    return out.sort((p, q) => q.week - p.week).slice(0, n);
+    const cts = out.filter(x => x.ct).sort((p, q) => q.week - p.week).slice(0, 2);
+    return cts.concat(out.filter(x => !cts.includes(x)).sort((p, q) => q.week - p.week)).slice(0, n);
   };
   M.suggestHTML = (G) => {
     const idle = M.idle(G);
@@ -155,7 +158,7 @@ E.MOD = (() => {
     const list = recs.length ? recs.map((x, i) => `<button class="rec" data-a="recPick" data-a2="${x.a}" data-b="${x.b}" data-ac="${x.ac.id}" data-f="${x.f}">
         <div class="row sp"><span class="mono rec-r">${x.a} → ${x.b}</span><span class="mono ${x.week >= 0 ? 'good' : 'bad'} rec-w">${U.signed(x.week)}<small>/sem</small></span></div>
         <div class="s">${U.esc(E.AP[x.b].city)} · ${U.km(x.d)} · ${E.AC[x.ac.type].short} ${x.f}×/sem · ocupación ${U.pct(x.lf)}</div>
-        <span class="rec-cta">${i === 0 ? UI.icon('star') + 'Mejor opción · ' : ''}Abrir y asignar</span></button>`).join('')
+        <span class="rec-cta">${x.ct ? UI.icon('flag') + 'Destino con contrato · ' : i === recs.findIndex(y => !y.ct) ? UI.icon('star') + 'Mejor opción · ' : ''}Abrir y asignar</span></button>`).join('')
       : `<div class="empty">No encontramos destinos rentables al alcance de tus aviones libres. Probá abrir otra base o elegí el destino a mano.</div>`;
     return `<div class="kicker">Rutas recomendadas</div><h2>¿A dónde volamos?</h2><p>${idle.length} avión(es) libre(s). Estimación con la demanda de hoy, sin leasing ni personal.</p>
       <div class="list">${list}</div>
@@ -259,7 +262,11 @@ E.MOD = (() => {
   M.victory = () => {
     const G = E.G; const scn = E.SCN[G.scn];
     E.A.speed({ v: 0 });
-    UI.modal(`<div class="ev-icon">${UI.icon('trophy')}</div><div class="kicker">Escenario completado</div><h2>${scn ? scn.n : 'Victoria'}</h2><p>Cumpliste todos los objetivos el ${U.fmtDateL(G.t)}. ${U.esc(G.airline.name)} es leyenda.</p>
+    const stars = (G.won && G.won.stars) || 0;
+    const years = U.yearF(G.t) - U.yearF(G.t0);
+    const rec = E.REC.put(G.scn, { stars, years, name: G.airline.name, date: U.fmtDate(G.t), real: Date.now() });
+    const L = E.ENG.starLimits(G);
+    UI.modal(`<div class="ev-icon">${UI.icon('trophy')}</div><div class="kicker">Escenario completado</div><h2>${scn ? scn.n : 'Victoria'}</h2><div class="stars-win">${E.starsTxt(stars)}</div><p>Cumpliste todos los objetivos el ${U.fmtDateL(G.t)}, en ${U.n1(years)} años. ${stars === 3 ? U.esc(G.airline.name) + ' es leyenda.' : stars ? 'La próxima, más rápido: ' + (L ? `con ${stars + 1} estrellas antes de ${U.year(U.tOf(Math.floor(L[stars])))}` : '') + '.' : 'Fue fuera de plazo: no suma estrellas.'}${rec ? ' <b>¡Nuevo récord en este escenario!</b>' : ''}</p>
       <div class="grid2 mt12">${UI.stat('Pasajeros', U.n0(G.stats.pax))}${UI.stat('Flota', G.fleet.length)}${UI.stat('Reputación', Math.round(G.rep.overall))}${UI.stat('Patrimonio', U.money(E.EC.equity(G)))}</div>
       <div class="r mt16"><button class="btn primary" data-a="mClose">Seguir jugando</button></div>`);
   };

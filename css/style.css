@@ -507,3 +507,31 @@ body.pill-on { --pill-h: 62px; }
   .choice { padding: 14px; }
   .item { min-height: 52px; }
 }
+
+/* ---------- estrellas y récords ---------- */
+.stars-big { color: var(--accent); letter-spacing: 1px; font-size: 13px; white-space: nowrap; }
+.star-goals { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.stars-win .stars-big { font-size: 34px; letter-spacing: 4px; }
+.scn-stars { position: absolute; right: 14px; top: 14px; font-family: var(--font); font-size: 15px; letter-spacing: 1px; color: #ffe1a1; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+
+/* ---------- duelo con la rival ---------- */
+.duel { display: flex; flex-direction: column; gap: 8px; }
+.duel-row { display: flex; align-items: center; gap: 10px; }
+.duel-n { font-family: var(--mono); font-weight: 800; width: 30px; }
+.duel-row .mono { min-width: 64px; text-align: right; font-weight: 700; }
+.duel-bar { height: 10px; border-radius: 6px; background: var(--panel3); overflow: hidden; }
+.duel-bar i { display: block; height: 100%; border-radius: 6px; transition: width .5s; }
+
+/* ---------- contratos ---------- */
+.ct .t { font-weight: 700; font-size: 15px; }
+.ct.late { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.ct-chip { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); font-size: 12.5px; }
+.ct-chip svg.i { color: var(--accent); }
+.mbtn.ctb { position: relative; color: var(--accent); }
+.mbtn .dot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.now-list { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.now-list > div { display: flex; align-items: center; gap: 10px; }
+.now-list svg.i { color: var(--accent); }
+.stat.wrapv .v { white-space: normal; font-size: 14px; line-height: 1.35; }
+/* celular con la hoja abierta: los avisos van arriba, debajo del HUD, para no tapar el contenido */
+@media (max-width: 959px) { body.sheet-open:not(.modal-open) #toasts { bottom: auto; top: calc(var(--hud-h) + 14px + var(--safe-t)); flex-direction: column; } }

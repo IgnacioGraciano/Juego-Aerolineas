@@ -25,6 +25,8 @@ E.ACH = [
   { id: 'bn', n: 'Mil millones', d: 'Valuación de $1.000 M', f: G => G.fin.stock.listed && G.fin.stock.price * G.fin.stock.shares >= 1e9 * G.econ.cpi },
   { id: 'hubs', n: 'Multi-hub', d: 'Tres bases operativas', f: G => Object.keys(G.bases).length >= 3 },
   { id: 'stars', n: 'Cinco estrellas', d: 'Reputación de 88+', f: G => G.rep.overall >= 88 },
+  { id: 'rival', n: 'Mano a mano', d: 'Superá a tu aerolínea rival en pasajeros de un mes', f: G => G.rival && G.rival.lead === 'me' },
+  { id: 'deal3', n: 'Palabra cumplida', d: 'Cumplí 3 contratos seguidos', f: G => G.ct && G.ct.best >= 3 },
   { id: 'safe10', n: 'Década segura', d: '10 años sin accidentes', f: G => G.stats.accidents === 0 && E.U.yearF(G.t) - E.U.yearF(G.t0) >= 10 }
 ];
 
@@ -68,6 +70,7 @@ E.ENG = (() => {
     E.EV.daily(G);
     ENG.reputation(G);
     ENG.solvency(G);
+    if (E.CT) E.CT.daily(G);
     ENG.achievements(G);
     if (E.MIS) E.MIS.check(G);
     if (U.weekday(G.t) === 1) ENG.weekly(G);
@@ -101,6 +104,7 @@ E.ENG = (() => {
     G.wkPrev = Object.assign({}, G.wk);
     G.wk = { pax: 0, seats: 0, ontime: 0, fl: 0, canc: 0, div: 0, paxPrev: G.wk.pax };
     E.D.weeklyMarkets(G);
+    if (E.RV) E.RV.weekly(G);
     E.F.refreshUsed(G);
     const m = U.month(G.t), d = U.date(G.t).getUTCDate();
     if ((m === 3 || m === 9) && d <= 7) E.R.seasonCheck(G);
@@ -124,12 +128,16 @@ E.ENG = (() => {
     G.fin.hist.push(L);
     if (G.fin.hist.length > 240) G.fin.hist.shift();
     G.fin.cur = E.newLedger();
+    // récord: mejor mes de la historia de la compañía
+    const prof = E.EC.profitOf(L);
+    if (prof > 0 && G.fin.hist.length > 2 && prof > (G.stats.bestMonth || 0)) { const prev = G.stats.bestMonth || 0; G.stats.bestMonth = prof; if (prev > 0) E.bus.emit('record', { k: 'month', v: prof, prev }); }
+    if (E.RV) E.RV.monthly(G);
     G.fleet.forEach(a => { a.mhist.push(a.mo); if (a.mhist.length > 12) a.mhist.shift(); a.mo = { fl: 0, pax: 0, rev: 0, cost: 0 }; });
     // objetivos de escenario
     const scn = E.SCN[G.scn];
     if (scn && scn.goals.length && !G.won) {
       const prog = scn.goals.map(g => { try { return U.clamp(g.f(G), 0, 1); } catch (e) { return 0; } });
-      if (prog.every(p => p >= 1)) { G.won = { t: G.t }; E.bus.emit('won', G); E.X.inbox(G, '¡Objetivos cumplidos!', 'Completaste todos los objetivos del escenario. Podés seguir jugando.', 'good'); }
+      if (prog.every(p => p >= 1)) { G.won = { t: G.t, stars: ENG.stars(G, G.t) }; E.bus.emit('won', G); E.X.inbox(G, '¡Objetivos cumplidos!', 'Completaste todos los objetivos del escenario. Podés seguir jugando.', 'good'); }
       else if (scn.deadline && U.yearF(G.t) >= scn.deadline && !G.flags.deadlineMsg) { G.flags.deadlineMsg = true; E.X.inbox(G, 'Plazo cumplido', 'Llegó la fecha límite del escenario sin completar todos los objetivos. Podés seguir jugando en modo libre.', 'warn'); }
     }
     E.bus.emit('month', G);
@@ -140,6 +148,14 @@ E.ENG = (() => {
   ENG.achievements = (G) => {
     E.ACH.forEach(a => { if (!G.stats.ach[a.id]) { let ok = false; try { ok = a.f(G); } catch (e) { } if (ok) { G.stats.ach[a.id] = G.t; E.X.inbox(G, 'Logro: ' + a.n, a.d, 'good'); E.bus.emit('achievement', a); } } });
   };
+
+  // estrellas de un escenario: ★ antes del plazo, ★★ usando hasta 75% del tiempo, ★★★ hasta la mitad
+  ENG.starLimits = (G) => {
+    const scn = E.SCN[G.scn]; if (!scn || !scn.deadline) return null;
+    const y0 = U.yearF(G.t0), span = scn.deadline - y0;
+    return [scn.deadline, y0 + span * 0.75, y0 + span * 0.5];
+  };
+  ENG.stars = (G, t) => { const L = ENG.starLimits(G); if (!L) return 0; const y = U.yearF(t); return y <= L[2] ? 3 : y <= L[1] ? 2 : y <= L[0] ? 1 : 0; };
 
   ENG.research = (G) => {
     const R = G.research;

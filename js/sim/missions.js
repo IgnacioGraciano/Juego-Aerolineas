@@ -21,10 +21,49 @@ E.MIS = (() => {
     { id: 'fleet6', t: 'Llegá a 6 aviones', d: 'Pedidos incluidos. Familias iguales comparten tripulación y repuestos.', i: 'plane', v: G => G.fleet.length + G.orders.length, goal: () => 6, abs: true, a: 'openBuy', k: 2 }
   ];
   MIS.byId = (id) => MIS.LIST.find(m => m.id === id);
-  MIS.init = (G) => { G.miss = { i: 0, b: null, done: 0, total: 0 }; return G.miss; };
-  MIS.cur = (G) => (G.miss && G.miss.i < MIS.LIST.length) ? MIS.LIST[G.miss.i] : null;
+  MIS.init = (G) => { G.miss = { i: 0, b: null, done: 0, total: 0, gen: null, lastKind: null }; return G.miss; };
+
+  /* ----- misiones generadas: cuando termina la serie fija, aparecen sin fin a la medida de la empresa ----- */
+  const nice = (v) => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1)); return Math.round(v / p) * p; };
+  const lastPax = (G) => { const h = G.fin.hist.slice(-3); return h.length ? h.reduce((s, m) => s + m.pax, 0) / h.length : 0; };
+  const regions = (G) => new Set(E.X.destinations(G).map(i => E.AP[i].region)).size;
+  MIS.KINDS = {
+    pax: { i: 'users', a: 'speedUp', ok: G => lastPax(G) > 0, make: G => { const n = nice(Math.max(20000, lastPax(G) * 1.3)); return { t: `Transportá ${U.n0(n)} pasajeros`, d: 'Desde que empieza la misión. Más frecuencias en las rutas llenas ayudan.', goal: n, rel: true }; }, v: G => G.stats.pax },
+    fleet: { i: 'plane', a: 'openUsed', ok: () => true, make: G => ({ t: 'Sumá 2 aviones a la flota', d: 'Compra, leasing o usados. Los pedidos cuentan.', goal: 2, rel: true }), v: G => G.fleet.length + G.orders.length },
+    routes: { i: 'route', a: 'suggest', ok: () => true, make: G => ({ t: 'Abrí 2 rutas nuevas', d: 'Que tengan avión asignado. Las recomendadas abren y asignan en un toque.', goal: 2, rel: true }), v: G => G.routes.filter(r => E.FL.routeFreq(G, r) > 0).length },
+    month: { i: 'dollar', a: 'openFinance', ok: G => G.fin.hist.length >= 2, make: G => { const best = Math.max(0, ...G.fin.hist.slice(-6).map(m => E.EC.profitOf(m))); const y = nice(Math.max(E.X.scale(G) * 0.04, best * 1.1)); return { t: `Cerrá un mes con más de ${U.money(y)}`, d: 'Ganancia del mes completo. Ajustá precios y cortá rutas que pierden.', goal: 1, y, abs: true }; }, v: (G, m) => G.fin.hist.filter(h => h.t > m.since && E.EC.profitOf(h) >= m.y).length },
+    region: { i: 'globe', a: 'suggest', ok: G => regions(G) < 7 && G.fleet.some(a => E.AC[a.type].rng > 2500), make: G => ({ t: 'Volá a una región nueva', d: 'Un destino en otro continente: necesitás alcance y, en bimotores, ETOPS.', goal: regions(G) + 1, abs: true }), v: regions },
+    rep: { i: 'star', a: 'openService', ok: G => G.rep.overall < 90, make: G => { const g = Math.min(92, Math.ceil(G.rep.overall + 3)); return { t: `Llevá la reputación a ${g}`, d: 'Servicio, puntualidad, seguridad y marca suman.', goal: g, abs: true }; }, v: G => G.rep.overall },
+    otp: { i: 'clock', a: 'openRoutes', ok: G => G.rep.otp < 0.9 && G.stats.flights > 300, make: G => ({ t: 'Puntualidad del 90%', d: 'Bajá frecuencias en rutas sin colchón y usá un cost index más alto.', goal: 90, abs: true }), v: G => G.rep.otp * 100 },
+    contract: { i: 'flag', a: 'openContracts', ok: G => G.settings.contracts !== false, make: G => ({ t: 'Cumplí un contrato', d: 'Aceptá una oferta del panel de contratos y completala a tiempo.', goal: 1, rel: true }), v: G => (G.ct ? G.ct.done : 0) },
+    rival: { i: 'trophy', a: 'openHome', ok: G => G.rival && G.rival.pax > 0 && G.rival.lead === 'them', make: G => ({ t: `Superá a ${G.rival.name}`, d: 'En pasajeros de un mes completo.', goal: 100, abs: true }), v: G => G.rival && G.rival.pax ? (G.fin.hist.length ? G.fin.hist[G.fin.hist.length - 1].pax : 0) / G.rival.pax * 100 : 0 },
+    research: { i: 'flask', a: 'openResearch', ok: G => Object.keys(G.research.done).length < E.RESEARCH.length, make: G => ({ t: 'Completá una investigación', d: 'Elegí la que más te conviene en I+D.', goal: 1, rel: true }), v: G => Object.keys(G.research.done).length }
+  };
+  MIS.generate = (G) => {
+    const ks = Object.keys(MIS.KINDS).filter(k => k !== G.miss.lastKind && MIS.KINDS[k].ok(G));
+    const k = U.pick(ks.length ? ks : ['fleet']);
+    const K = MIS.KINDS[k];
+    const g = Object.assign({ kind: k, since: G.t }, K.make(G));
+    g.amt = nice(Math.max(150e3 * G.econ.cpi, E.X.scale(G) * 0.08) * (k === 'month' || k === 'rival' || k === 'region' ? 1.5 : 1));
+    G.miss.gen = g; G.miss.lastKind = k;
+    return g;
+  };
+  // misión generada lista para usar (las funciones no se guardan: se reconstruyen por tipo)
+  const hydrate = (G, g) => {
+    const K = MIS.KINDS[g.kind];
+    return { id: 'gen-' + g.kind, gen: true, t: g.t, d: g.d, i: K.i, a: K.a, amt: g.amt, abs: !!g.abs, v: (GG) => K.v(GG, g), goal: (GG, b) => g.rel ? b + g.goal : g.goal };
+  };
+  MIS.cur = (G) => {
+    if (!G.miss) return null;
+    if (G.miss.i < MIS.LIST.length) return MIS.LIST[G.miss.i];
+    if (G.settings.missions === false) return null;
+    if (!G.miss.gen) MIS.generate(G);
+    return hydrate(G, G.miss.gen);
+  };
+  MIS.label = (G) => G.miss.i < MIS.LIST.length ? `Misión ${G.miss.i + 1} de ${MIS.LIST.length}` : `Misión ${G.miss.i + 1}`;
   // premio en dinero: escala con el capital del escenario, con piso y techo
   MIS.reward = (G, m) => {
+    if (m.gen) return m.amt;
     const scn = E.SCN[G.scn] || E.SCN.free;
     return Math.round(U.clamp(scn.cash * 0.012, 150e3, 4e6) * (m.k || 1) * G.econ.cpi / 1e4) * 1e4;
   };
@@ -40,18 +79,19 @@ E.MIS = (() => {
     if (!G.miss) MIS.init(G);
     if (G.settings.missions === false) return null;
     let guard = 0;
-    while (guard++ < MIS.LIST.length) {
+    while (guard++ < MIS.LIST.length + 4) {
       const m = MIS.cur(G); if (!m) return null;
       if (G.miss.b == null) {
         // al activarse fija la línea de base; si ya estaba cumplida, se saltea sin premio
         G.miss.b = m.v(G);
-        if (m.abs && m.v(G) >= m.goal(G, G.miss.b)) { G.miss.i++; G.miss.b = null; continue; }
+        if (m.abs && m.v(G) >= m.goal(G, G.miss.b)) { G.miss.i += m.gen ? 0 : 1; G.miss.b = null; if (m.gen) G.miss.gen = null; continue; }
       }
       const p = MIS.progress(G);
       if (p.v < p.goal) return null;
       const amt = MIS.reward(G, m);
       E.X.cash(G, amt, 'other');
       G.miss.i++; G.miss.b = null; G.miss.done++; G.miss.total += amt;
+      if (m.gen) G.miss.gen = null;
       E.X.inbox(G, 'Misión cumplida: ' + m.t, `Premio de ${U.money(amt)} acreditado.`, 'good');
       E.bus.emit('mission', { m, amt });
       return m;

@@ -264,6 +264,7 @@ E.FL = (() => {
     w.pax += ec.paxN; w.seats += ec.seats.total; w.rev += ec.rev; w.cost += ec.cost; w.fl++; w.cargo += ec.cargo; w.paxJ += ec.pax.j + ec.pax.f; w.seatsJ += ec.seats.j + ec.seats.f;
     f.rev = ec.rev; f.cost = ec.cost;
     E.bus.emit('leg', { o, d, profit: ec.profit, pax: ec.paxN });
+    if (E.CT) E.CT.onLeg(G, o, d, ec.paxN);
     ac.mo.fl++; ac.mo.pax += ec.paxN; ac.mo.rev += ec.rev; ac.mo.cost += ec.cost;
     ac.life.fl++; ac.life.pax += ec.paxN; ac.life.rev += ec.rev; ac.life.cost += ec.cost;
     G.stats.pax += ec.paxN; G.stats.flights++; G.stats.km += r.d;

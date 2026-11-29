@@ -280,12 +280,13 @@ E.MAP = (() => {
     ctx.textBaseline = 'middle';
     const boxes = [];
     const free = (x, y, w) => { for (const b of boxes) if (x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 12) return false; boxes.push([x, y, w]); return true; };
+    const ctSet = new Set(E.CT && G.settings.contracts !== false ? E.CT.list(G).map(c => c.iata) : []);
     const order = E.AIRPORTS.slice().sort((p, q) => (G.bases[q.iata] ? 10 : served.has(q.iata) ? 5 : 0) + q.size - ((G.bases[p.iata] ? 10 : served.has(p.iata) ? 5 : 0) + p.size));
     for (const a of order) {
       const [x, y] = M.project(a.lon, a.lat);
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
       const base = !!G.bases[a.iata], srv = served.has(a.iata);
-      const show = base || srv || a.size >= 5 || (a.size >= 4 && z > 3) || (a.size >= 3 && z > 6) || z > 9 || (M.preview && (M.preview.a === a.iata || M.preview.b === a.iata));
+      const show = base || srv || ctSet.has(a.iata) || a.size >= 5 || (a.size >= 4 && z > 3) || (a.size >= 3 && z > 6) || z > 9 || (M.preview && (M.preview.a === a.iata || M.preview.b === a.iata));
       if (!show) continue;
       apScreen.push([x, y, a.iata]);
       const w = E.W.at(G, a.iata);
@@ -394,6 +395,31 @@ E.MAP = (() => {
     strokePath(path); ctx.setLineDash([]);
   };
 
+  /* ---------- banderines de contratos ---------- */
+  const drawContracts = (now) => {
+    if (!E.CT || G.settings.contracts === false) return;
+    const list = E.CT.list(G); if (!list.length) return;
+    const gold = pal === PAL.light ? '#b9541d' : '#f3b64a';
+    for (const c of list) {
+      const a = E.AP[c.iata]; if (!a) continue;
+      const [x, y] = M.project(a.lon, a.lat);
+      if (x < -30 || y < -30 || x > W + 30 || y > H + 30) continue;
+      const active = !!c.start;
+      const pulse = (now / 900) % 1;
+      ctx.strokeStyle = gold; ctx.lineWidth = 2;
+      if (!active) { ctx.globalAlpha = 1 - pulse; ctx.beginPath(); ctx.arc(x, y, 8 + pulse * 16, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+      // banderín
+      ctx.fillStyle = gold; ctx.strokeStyle = pal === PAL.light ? '#fff7ee' : '#1d1406'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x + 6, y - 6); ctx.lineTo(x + 6, y - 26); ctx.lineTo(x + 19, y - 21); ctx.lineTo(x + 6, y - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillRect(x + 5, y - 26, 1.6, 20);
+      if (active) {
+        const p = E.CT.progress(G, c);
+        ctx.strokeStyle = gold; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 12, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+      }
+    }
+  };
+
   /* ---------- ganancia flotante de cada despegue ---------- */
   const floaters = [];
   E.bus.on('leg', (x) => {
@@ -442,6 +468,7 @@ E.MAP = (() => {
       drawSelected();
       drawAirports();
       if (M.layers.traffic) drawTraffic(now);
+      drawContracts(now);
       drawFloaters(now);
     }
     // viñeta
