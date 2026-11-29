@@ -24,7 +24,7 @@ E.newGame = (o) => {
   const G = {
     v: E.SAVE_V, t: t0, t0, speed: 0, lastDay: U.dayIdx(t0), lastMonth: null, ids: 0,
     scn: scn.id, diff: o.diff || 'normal',
-    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false, missions: true, floaters: true, contracts: true, rival: true }, scn.settings || {}, o.settings || {}),
+    settings: Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, indexPrices: true, indexWages: false, missions: true, floaters: true, contracts: true, rival: true, advanced: false }, scn.settings || {}, o.settings || {}),
     airline: { name: o.name || 'Aerolínea', code: (o.code || 'XX').toUpperCase(), p: o.p || '#1f5fa8', s: o.s || '#f2a900', livery: o.livery || 'moderna', logo: o.logo || 'ala', home: home.iata, cc: home.cc, region: home.region, model: o.model || scn.model, founded: t0 },
     cash: 0,
     bases: {}, fleet: [], orders: [], used: [], routes: [], markets: {}, slots: {},
@@ -123,7 +123,7 @@ E.autoNetwork = (G, n) => {
 
 /* ---------- Guardado ---------- */
 // versión del formato de guardado: subirla cuando cambie la estructura y agregar el paso en E.SAVE.migrate
-E.SAVE_V = 5;
+E.SAVE_V = 6;
 E.SAVE = {
   key: s => 'estela.save.' + s,
   list() {
@@ -155,6 +155,7 @@ E.SAVE = {
   remove(slot) { try { localStorage.removeItem(this.key(slot)); localStorage.removeItem(this.key(slot) + '.meta'); } catch (e) { } },
   migrate(G) {
     G.settings = Object.assign({ sim: 'real', pauseEvents: true, sound: true, theme: 'dark', autoMaint: true, autoStaff: true, crises: true, hist: true, labels: true, missions: true, floaters: true, contracts: true, rival: true }, G.settings || {});
+    if (G.settings.advanced == null && (G.v || 1) >= 6) G.settings.advanced = false;
     G.flags = G.flags || {}; G.offers = G.offers || []; G.subsidies = G.subsidies || [];
     const v = G.v || 1;
     // v3 → v4: misiones cortas. Las metas que la partida ya cumplió se saltean sin premio al activarse.
@@ -166,6 +167,8 @@ E.SAVE = {
       G.stats.bestMonth = G.stats.bestMonth || Math.max(0, ...G.fin.hist.map(m => E.EC.profitOf(m)));
       G.miss.gen = G.miss.gen || null;
     }
+    // v5 → v6: modo avanzado (las partidas existentes lo conservan activado para no esconder nada)
+    if (v < 6 && G.settings.advanced == null) G.settings.advanced = true;
     G.v = Math.max(v, E.SAVE_V);
     return G;
   },

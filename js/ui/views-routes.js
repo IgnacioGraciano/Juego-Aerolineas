@@ -25,16 +25,26 @@
       const tot = rows.reduce((s, x) => s + x.w.profit, 0);
       let h = `<div class="btns mb8"><button class="btn primary" data-a="suggest">${UI.icon('star')}Recomendadas</button><button class="btn" data-a="newRouteFrom" data-v="${G.airline.home}">${UI.icon('plus')}Nueva ruta</button><button class="btn" data-a="open" data-v="bases">${UI.icon('building')}Bases y slots</button></div>`;
       h += `<div class="grid3 r2">${UI.stat('Resultado semanal est.', `<span class="${tot >= 0 ? 'good' : 'bad'}">${U.signed(tot)}</span>`)}${UI.stat('Frecuencias', U.n0(rows.reduce((s, x) => s + x.f, 0)) + '/sem')}${UI.stat('Licencia', { nat: 'Nacional', reg: 'Continental', int: 'Intercontinental' }[E.R.license(G)])}</div>`;
+      const cheap = rows.filter(x => x.f > 0 && x.d.lfAll >= 0.97).length;
+      if (cheap) h += `<div class="note warn mt12 row sp wrap"><span>${cheap} ruta(s) van llenas: probablemente cobrás poco.</span><button class="btn sm" data-a="priceNet">${UI.icon('tag')}Precios sugeridos en toda la red</button></div>`;
       h += `<div class="row sp mt12 mb8"><span class="tiny muted">Ordenar</span>${UI.seg('routeSort', [{ v: 'profit', l: 'Resultado' }, { v: 'lf', l: 'Ocupación' }, { v: 'dist', l: 'Distancia' }, { v: 'name', l: 'Nombre' }], sort)}</div>`;
       if (!rows.length) h += `<div class="empty"><span class="serif">Sin rutas todavía</span>Tocá un aeropuerto en el mapa o creá una ruta desde tu base.</div>`;
       h += `<div class="list">${rows.map(({ r, w, d, f }) => `<button class="item" data-a="openRoute" data-v="${r.id}" data-hl="${r.id}">
-        <div class="grow"><div class="row"><span class="t mono">${r.a} ⇄ ${r.b}</span>${f === 0 ? UI.chip('sin aviones', 'warn') : ''}${r.auto ? UI.chip('auto', 'acc') : ''}</div><div class="s">${E.AP[r.a].city} – ${E.AP[r.b].city} · ${U.km(r.d)} · ${f}×/sem</div>
+        <div class="grow"><div class="row"><span class="t mono">${r.a} ⇄ ${r.b}</span>${f === 0 ? UI.chip('sin aviones', 'warn') : ''}${f > 0 && w.profit < 0 ? UI.chip('pierde plata', 'bad') : ''}${f > 0 && d.lfAll >= 0.97 ? UI.chip('cobrás poco', 'acc') : ''}${E.RV.inMarket(G, r) ? UI.chip('rival', '') : ''}${r.auto ? UI.chip('auto', 'acc') : ''}</div><div class="s">${E.AP[r.a].city} – ${E.AP[r.b].city} · ${U.km(r.d)} · ${f}×/sem</div>
         <div class="row mt4"><span class="tiny muted" style="width:62px">Ocup. ${U.pct(d.lfAll)}</span><div class="grow">${UI.bar(d.lfAll, d.lfAll > 0.8 ? 'good' : d.lfAll > 0.6 ? '' : 'bad', true)}</div></div></div>
         <div class="r"><div class="mono ${w.profit >= 0 ? 'good' : 'bad'}" style="font-weight:700">${U.signed(w.profit)}</div><div class="tiny muted">por semana</div></div></button>`).join('')}</div>`;
       return h;
     }
   };
   E.A.routeSort = (d) => { UI.current().params = { sort: d.v }; UI.render(); };
+  E.A.priceNet = async () => {
+    const G = E.G;
+    if (E.X.modMult(G, 'pricefreeze', {}, true)) return UI.toast('Tarifas congeladas por el gobierno: no podés subirlas', 'bad');
+    if (!await UI.confirm('¿Precios sugeridos en toda la red?', 'Cada clase de cada ruta pasa al precio que más ingresa sin bajar mucho del 82% de ocupación. Podés ajustar a mano después.', 'Aplicar')) return;
+    let n = 0; G.routes.forEach(r => { if (E.FL.routeFreq(G, r) > 0) n += E.D.applySuggested(G, r); });
+    G.flags.priced = (G.flags.priced || 0) + 1;
+    UI.toast(`${n} tarifa(s) ajustadas`, 'good', 'tag'); UI.render();
+  };
 
   /* ---------- Detalle de ruta ---------- */
   E.V.route = {
@@ -47,7 +57,8 @@
       if (!r) return `<div class="empty">La ruta ya no existe.</div>`;
       E.MAP.highlight = r.id;
       const tab = p.tab || 'sum';
-      let h = UI.tabs('routeTab', [{ v: 'sum', l: 'Resumen' }, { v: 'price', l: 'Tarifas' }, { v: 'plan', l: 'Plan de vuelo' }, { v: 'comp', l: 'Mercado' }, { v: 'hist', l: 'Historial' }], tab);
+      const adv = G.settings.advanced !== false;
+      let h = UI.tabs('routeTab', [{ v: 'sum', l: 'Resumen' }, { v: 'price', l: 'Tarifas' }].concat(adv ? [{ v: 'plan', l: 'Plan de vuelo' }] : []).concat([{ v: 'comp', l: 'Mercado' }, { v: 'hist', l: 'Historial' }]), tab);
       if (tab === 'sum') h += rSum(G, r);
       if (tab === 'price') h += rPrice(G, r);
       if (tab === 'plan') h += rPlan(G, r);
@@ -110,16 +121,18 @@
     ['y', 'p', 'j', 'f'].forEach(k => {
       if (!d.cap[k]) return;
       const est = E.priceEst(G, r, k, r.price[k]);
+      const sug = E.D.suggestPrice(G, r, k);
       const min = Math.round(ref[k] * 0.4), max = Math.round(ref[k] * 2.6);
       h += `<div class="card mt8"><div class="row sp"><b>${CLS[k]}</b><span class="tiny muted">ref. ${U.money(ref[k])}</span></div>
         <div class="slider-row mt8"><span class="mono" style="font-size:22px;font-weight:800" id="pv-${k}">${U.moneyFull(r.price[k])}</span><span class="val small" id="pe-${k}">Ocup. ${U.pct(est.lf)} · ${U.money(est.rev)}/sem</span>${UI.range('price', min, max, 1, r.price[k], `data-c="${k}" data-id="${r.id}"`)}</div>
-        <div class="row sp tiny muted"><span>${U.money(min)}</span><span>${U.pct(r.price[k] / ref[k])} de la referencia</span><span>${U.money(max)}</span></div></div>`;
+        <div class="row sp tiny muted"><span>${U.money(min)}</span><span>${U.pct(r.price[k] / ref[k])} de la referencia</span><span>${U.money(max)}</span></div>
+        ${sug && Math.abs(sug.price - r.price[k]) / Math.max(1, r.price[k]) > 0.03 ? `<div class="sug-row mt8"><span>Sugerido <b class="mono">${U.moneyFull(sug.price)}</b> · ocup. ${U.pct(sug.lf)} · ${U.money(sug.rev)}/sem <span class="${sug.rev >= est.rev ? 'good' : 'bad'}">(${U.signed(sug.rev - est.rev)})</span></span><button class="btn sm" data-a="priceSug" data-v="${r.id}" data-c="${k}" data-p="${sug.price}">Usar</button></div>` : sug ? `<div class="tiny good mt8">${UI.icon('check')} Estás en el precio sugerido.</div>` : ''}</div>`;
     });
     if (d.cap.c > 0) h += `<div class="card mt8"><div class="row sp"><b>Carga</b><span class="mono">${U.n2(E.D.cargoRate(G, r.d) * (r.cargoP || 1))} $/t·km</span></div><div class="slider-row mt8"><span class="small">Tarifa relativa</span><span class="val">${U.pct(r.cargoP || 1)}</span>${UI.range('cargoP', 0.6, 1.6, 0.05, r.cargoP || 1, `data-id="${r.id}"`)}</div></div>`;
     h += `<div class="item mt12"><div class="grow"><div class="t">Tarifas estacionales</div><div class="s">Sube los precios en temporada alta y los baja en la baja (hoy ${seasonNow >= 1 ? '+' : ''}${U.pct((seasonNow - 1) * 0.8)}).</div></div>${UI.toggle('seasonal', r.seasonal, `data-id="${r.id}"`)}</div>`;
     const canAuto = G.research.done.yield || G.research.done.dyn;
     h += `<div class="item mt12"><div class="grow"><div class="t">Precios automáticos</div><div class="s">${canAuto ? 'El sistema de yield ajusta cada semana según la ocupación.' : 'Requiere investigar Yield management.'}</div></div>${canAuto ? UI.toggle('autoPrice', r.auto, `data-id="${r.id}"`) : UI.icon('lock')}</div>`;
-    h += `<div class="btns mt12"><button class="btn sm" data-a="priceRef" data-v="${r.id}">Volver a la referencia</button><button class="btn sm" data-a="priceAll" data-v="${r.id}" data-k="0.9">−10% todas</button><button class="btn sm" data-a="priceAll" data-v="${r.id}" data-k="1.1">+10% todas</button></div>`;
+    h += `<div class="btns mt12"><button class="btn sm primary" data-a="priceSugAll" data-v="${r.id}">${UI.icon('tag')}Sugeridos en todas las clases</button><button class="btn sm" data-a="priceRef" data-v="${r.id}">Volver a la referencia</button><button class="btn sm" data-a="priceAll" data-v="${r.id}" data-k="0.9">−10% todas</button><button class="btn sm" data-a="priceAll" data-v="${r.id}" data-k="1.1">+10% todas</button></div>`;
     return h;
   };
   E.IN.price = (el, type) => {
@@ -132,6 +145,9 @@
       r.price[k] = v; r.auto = false; G.flags.priced = (G.flags.priced || 0) + 1; E.D.routeDemand(G, r); UI.render();
     }
   };
+  const frozenUp = (G, r, k, v) => v > r.price[k] && E.X.modMult(G, 'pricefreeze', {}, true);
+  E.A.priceSug = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); if (frozenUp(G, r, d.c, +d.p)) return UI.toast('Tarifas congeladas por el gobierno: no podés subirlas', 'bad'); r.price[d.c] = +d.p; r.auto = false; G.flags.priced = (G.flags.priced || 0) + 1; E.D.routeDemand(G, r); UI.toast('Tarifa actualizada', 'good', 'tag'); UI.render(); };
+  E.A.priceSugAll = (d) => { const G = E.G; const r = G.routes.find(x => x.id === d.v); if (E.X.modMult(G, 'pricefreeze', {}, true)) return UI.toast('Tarifas congeladas por el gobierno: no podés subirlas', 'bad'); const n = E.D.applySuggested(G, r); G.flags.priced = (G.flags.priced || 0) + 1; UI.toast(n ? `${n} tarifa(s) ajustadas` : 'Ya estabas en los precios sugeridos', 'good', 'tag'); UI.render(); };
   E.IN.cargoP = (el, type) => { const r = E.G.routes.find(x => x.id === el.dataset.id); UI.row(el).querySelector('.val').textContent = U.pct(+el.value); if (type === 'change') { r.cargoP = +el.value; E.D.routeDemand(E.G, r); } };
   E.IN.seasonal = (el) => { const r = E.G.routes.find(x => x.id === el.dataset.id); r.seasonal = el.checked; E.D.routeDemand(E.G, r); };
   E.IN.autoPrice = (el) => { const r = E.G.routes.find(x => x.id === el.dataset.id); r.auto = el.checked; };
@@ -181,7 +197,7 @@
         <div class="row sp mt8 small"><span>Peso de despegue</span><span class="mono ${tow > t.mtow ? 'bad' : ''}">${U.n0(tow)} / ${U.n0(t.mtow)} t MTOW</span></div>
         ${pk < 0.999 ? `<div class="note warn mt8">Restricción de peso: solo ${U.pct(pk)} de la carga paga máxima a esta distancia.</div>` : ''}
         <div class="slider-row mt12"><span class="small">Centro de gravedad (carga hacia atrás)</span><span class="val" id="cgTxt">${U.n1(mac)}% MAC</span>${UI.range('cg', 0.05, 0.9, 0.05, cg, `data-id="${r.id}"`)}</div>
-        <div class="tiny muted">Un CG más atrasado reduce la resistencia del estabilizador (óptimo ≈ 29% MAC). Fuera de envolvente: no despega.</div>
+        <div class="tiny muted">Un CG más atrasado reduce la resistencia del estabilizador (óptimo ≈ 29% MAC). Hoy gastás <b>${U.pct(E.FL.cgPenalty(r), 1)}</b> más de combustible por el CG.</div>
         <button class="btn sm mt8" data-a="cgOpt" data-v="${r.id}">Optimizar carga</button></div>`;
     }
     h += `<div class="kv mt12"><span>Distancia</span><span>${U.km(r.d)}</span><span>Sobre agua</span><span>${U.pct(r.info.water)}</span><span>Tramo oceánico máx.</span><span>${U.km(r.info.gap)}</span><span>Distancia máx. a un alternativo</span><span>${U.km(r.info.div)}</span><span>ETOPS para bimotores</span><span>${E.F.etopsNeed(r.info) || 'No'}</span></div>`;

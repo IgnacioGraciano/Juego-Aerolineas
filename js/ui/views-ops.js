@@ -14,7 +14,9 @@
       const strike = G.mods.find(m => m.k === 'strike' && m.until > G.t);
       if (strike) h += `<div class="note bad mb8">${UI.icon('alert')} ${U.esc(strike.label)} hasta ${U.fmtDate(strike.until)}.</div>`;
       if (G.econ.infl > 0) { const gap = Math.max(...E.STAFF_KEYS.map(k => G.econ.cpi / G.staff[k].cpiPaid - 1)); h += `<div class="card hl mb8"><div class="row sp"><div><b>Inflación ${U.pct(G.econ.infl, 1)} mensual</b><div class="small muted">Los salarios perdieron ${U.pct(gap)} de poder adquisitivo.</div></div><button class="btn sm primary" data-a="indexWages" ${gap < 0.01 ? 'disabled' : ''}>Indexar salarios</button></div></div>`; }
-      h += `<div class="item mb8"><div class="grow"><div class="t">Contratación automática</div><div class="s">RR.HH. contrata para mantener la dotación al 105% de lo necesario.</div></div>${UI.toggle('setting', G.settings.autoStaff, 'data-k="autoStaff"')}</div>`;
+      const cur = G.fin.cur, lm = G.fin.hist[G.fin.hist.length - 1] || {};
+      const spent = (L) => (L.autoExp || 0) + (L.autoCad || 0);
+      h += `<div class="item mb8"><div class="grow"><div class="t">Contratación automática</div><div class="s">RR.HH. contrata para mantener la dotación al 105% de lo necesario: cadetes con anticipación y, si falta gente ya, personal con experiencia al doble de costo.</div>${spent(cur) || spent(lm) ? `<div class="s mt4">Este mes: <b>${U.money(spent(cur))}</b>${cur.autoExp ? ` (${U.money(cur.autoExp)} con experiencia)` : ''} · mes anterior: ${U.money(spent(lm))}${lm.autoExp ? ` (${U.money(lm.autoExp)} con experiencia)` : ''}</div>` : ''}</div>${UI.toggle('setting', G.settings.autoStaff, 'data-k="autoStaff"')}</div>`;
       E.STAFF_KEYS.forEach(k => {
         const s = G.staff[k], C = E.STAFF_CATS[k];
         const tr = E.ST.inTraining(G, k);

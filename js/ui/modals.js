@@ -151,7 +151,11 @@ E.MOD = (() => {
     const idle = M.idle(G);
     if (!idle.length) {
       const inDelivery = G.orders.length;
+      // usados que convienen: más asientos por dólar, con alcance útil y que entren en la caja
+      const picks = G.used.filter(l => { const t = E.AC[l.type]; return !t.freighter && t.seats && t.rng >= 800 && l.price <= G.cash * 0.6 && E.F.canUseType(G, t).ok; })
+        .map(l => ({ l, t: E.AC[l.type], k: E.AC[l.type].seats / l.price * (0.6 + l.cond / 250) })).sort((a, b) => b.k - a.k).slice(0, 3);
       return `<div class="kicker">Rutas recomendadas</div><h2>No tenés aviones libres</h2><p>${inDelivery ? `Tenés ${inDelivery} avión(es) en camino. Mientras tanto, ` : ''}conseguí uno: el mercado de usados entrega en 1 a 3 semanas y el leasing nuevo en 5 a 9.</p>
+        ${picks.length ? `<div class="sec"><h3>Usados que convienen</h3><div class="line"></div></div><div class="list">${picks.map(x => `<div class="item"><div class="grow"><div class="t">${x.t.short}</div><div class="s">${x.t.seats} asientos · ${U.km(x.t.rng)} · ${U.n1(U.yearF(G.t) - x.l.built)} años · estado ${x.l.cond}%</div></div><button class="btn sm primary" data-a="usedBuy" data-v="${x.l.id}">${U.money(x.l.price)}</button></div>`).join('')}</div>` : ''}
         <div class="btns mt12"><button class="btn primary" data-a="sugGo" data-v="used">${UI.icon('tag')}Ver usados</button><button class="btn" data-a="sugGo" data-v="buy">Catálogo nuevo</button><button class="btn ghost" data-a="mClose">Cerrar</button></div>`;
     }
     const recs = M.recommend(G);
@@ -208,10 +212,12 @@ E.MOD = (() => {
     if (flying) { body = `Tu red ya tiene aviones asignados en ${U.esc(home.city)}. Tocá «¡A volar!» y mirá cómo despegan. Arriba a la derecha pausás o acelerás.`; cta = `<button class="btn primary" data-a="welGo" data-v="fly">${UI.icon('play')}¡A volar!</button>`; }
     else if (idle.length) { body = `Tenés ${idle.length} ${idle.length > 1 ? 'aviones esperando' : 'avión esperando'} en ${U.esc(home.city)}. Elegí un destino recomendado y en un toque abrís la ruta y asignás el avión.`; cta = `<button class="btn primary" data-a="welGo" data-v="sug">${UI.icon('route')}Ver rutas recomendadas</button>`; }
     else { body = `Todavía no tenés aviones. El mercado de usados entrega en 1 a 3 semanas: es la forma más rápida de empezar a volar.`; cta = `<button class="btn primary" data-a="welGo" data-v="used">${UI.icon('tag')}Ver aviones usados</button>`; }
-    UI.modal(`<div class="ev-icon">${UI.icon('flag')}</div><div class="kicker">Tu primera misión</div><h2>${U.esc(G.airline.name)} está lista</h2><p>${body}</p>
+    const infl = G.econ.infl > 0 ? `<div class="note warn mb8"><b>Ojo: inflación del ${U.pct(G.econ.infl)} mensual.</b> Si no indexás, tarifas y salarios se licúan en semanas y llegan las huelgas.<div class="mt8"><button class="btn sm primary" data-a="welIndex">Indexar tarifas y salarios automáticamente</button></div></div>` : '';
+    UI.modal(`<div class="ev-icon">${UI.icon('flag')}</div><div class="kicker">Tu primera misión</div><h2>${U.esc(G.airline.name)} está lista</h2><p>${body}</p>${infl}
       <div class="note">Cumplí misiones cortas para ganar premios en efectivo. La misión activa siempre está abajo, sobre el mapa.</div>
       <div class="btns mt16">${cta}<button class="btn ghost" data-a="welGo" data-v="">Explorar por mi cuenta</button></div>`, { cls: 'welcome' });
   };
+  E.A.welIndex = (d, el) => { const G = E.G; G.settings.indexPrices = true; G.settings.indexWages = true; E.ST.indexSalaries(G); E.A.indexPricesNow(); el.closest('.note').innerHTML = `${UI.icon('check')} Listo: tarifas y salarios siguen a la inflación. Lo podés cambiar en Ajustes.`; };
   E.A.welGo = (d, el) => {
     E.A.mClose(d, el);
     if (d.v === 'sug') M.suggest();

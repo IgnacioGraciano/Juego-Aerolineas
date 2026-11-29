@@ -535,3 +535,4 @@ body.pill-on { --pill-h: 62px; }
 .stat.wrapv .v { white-space: normal; font-size: 14px; line-height: 1.35; }
 /* celular con la hoja abierta: los avisos van arriba, debajo del HUD, para no tapar el contenido */
 @media (max-width: 959px) { body.sheet-open:not(.modal-open) #toasts { bottom: auto; top: calc(var(--hud-h) + 14px + var(--safe-t)); flex-direction: column; } }
+.sug-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 9%, transparent); font-size: 12.5px; }

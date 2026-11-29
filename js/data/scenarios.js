@@ -58,15 +58,15 @@ E.SCENARIOS = [
     ], deadline: 2018 },
   { id: 'covid20', n: 'Tormenta perfecta', era: '2020', y: 2020, m: 0, tone: '#5a6b8a',
     sub: 'Una aerolínea mediana en enero de 2020. Ya sabés lo que viene.',
-    desc: 'Enero de 2020: récord de pasajeros, flota moderna y deuda alta. En marzo el mundo se detiene. Sobreviví hasta 2023 sin quebrar y salí más fuerte que la competencia.',
+    desc: 'Enero de 2020: récord de pasajeros, flota moderna y deuda alta. En marzo el mundo se detiene. Volvé a ganar plata, recuperá la flota y reconstruí la caja antes de 2024.',
     cash: 220e6, model: 'hybrid', homePick: a => a.size >= 4,
     fleet: [{ t: 'A20N', n: 10, age: [1, 3], cond: [88, 95], own: 'lease' }, { t: 'A320', n: 8, age: [8, 12], cond: [70, 80], own: 'own' }, { t: 'B789', n: 4, age: [2, 4], cond: [88, 94], own: 'lease' }],
     research: ['lic_reg', 'lic_int', 'etops120', 'etops180', 'crs', 'gds', 'web', 'yield', 'ffp', 'lounge', 'py', 'ife', 'flatbed'], morale: 68, autoRoutes: 14, loans: [{ amt: 300e6, rate: 0.045, months: 96 }],
     goals: [
-      { t: 'Llegar a 2023 sin quebrar', f: G => E.U.yearF(G.t) >= 2023 ? 1 : (E.U.yearF(G.t) - 2020) / 3 },
+      { t: 'Tres meses seguidos con ganancia después de la pandemia', f: G => { const h = G.fin.hist.filter(m => m.t > E.U.tOf(2020, 3)).slice(-3); return h.filter(m => E.EC.profitOf(m) > 0).length / 3; } },
       { t: 'Recuperar 25 aviones activos', f: G => G.fleet.filter(a => a.status === 'active').length / 25 },
-      { t: 'Caja de $100 M al final', f: G => G.cash / (100e6 * G.econ.cpi) }
-    ], deadline: 2023 },
+      { t: 'Caja de $250 M', f: G => G.cash / (250e6 * G.econ.cpi) }
+    ], deadline: 2024 },
   { id: 'free', n: 'Partida libre', era: 'Libre', y: 2000, m: 0, tone: '#4f8a6e', free: true,
     sub: 'Elegí el año, la base y el capital. Sin objetivos: solo crecer.',
     desc: 'Construí la aerolínea de tus sueños desde cero, en la época que prefieras.',

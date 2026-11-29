@@ -79,9 +79,11 @@ E.ST = (() => {
       s.train = s.train.filter(tr => { if (tr.until <= G.t) { s.n += tr.n; return false; } return true; });
       // contratación automática
       if (G.settings.autoStaff && !(k === 'ground' && s.out)) {
-        if (s.n < req[k]) ST.hire(G, k, Math.ceil(req[k] - s.n), 'exp');
+        // lo que gasta RR.HH. queda registrado en el mes para que se vea (con experiencia cuesta el doble)
+        const L = G.fin.cur;
+        if (s.n < req[k]) L.autoExp = (L.autoExp || 0) + ST.hire(G, k, Math.ceil(req[k] - s.n), 'exp');
         const have = s.n + ST.inTraining(G, k);
-        if (have < req[k] * 1.04) ST.hire(G, k, Math.ceil(req[k] * 1.07 - have), 'cadet');
+        if (have < req[k] * 1.04) L.autoCad = (L.autoCad || 0) + ST.hire(G, k, Math.ceil(req[k] * 1.07 - have), 'cadet');
       }
       // fatiga
       const r = req[k] ? s.n / req[k] : 1.3;

@@ -195,7 +195,8 @@ E.EV = (() => {
     // crisis aleatorias
     if (G.settings.crises && G.t - G.ev.last > 24 * 6 && G.fleet.length) {
       const size = U.clamp(G.fleet.length / 12, 0.45, 1.8);
-      for (const c of E.CRISES) {
+      // orden al azar cada día: así la primera crisis de la lista no sale más seguido que las demás
+      for (const c of U.shuffle(E.CRISES)) {
         if (!c.w) continue;
         if (G.ev.cd[c.id] && G.ev.cd[c.id] > G.t) continue;
         let ok = false; try { ok = c.cond(G); } catch (e) { ok = false; }

@@ -7,6 +7,7 @@ E.FL = (() => {
   FL.WEEK_H = 119; // horas de vuelo disponibles por semana (≈17 h/día)
   FL.cycleH = (G, ac, r) => { const t = E.AC[ac.type]; return E.F.blockTime(G, ac, r, true) + E.F.blockTime(G, ac, r, false) + 2 * FL.minTurn(G, t); };
   FL.maxFreq = (G, ac, r) => Math.max(1, Math.floor(FL.WEEK_H / FL.cycleH(G, ac, r)));
+  FL.cgPenalty = (r) => 0.012 * Math.abs((r.plan.cg == null ? 0.5 : r.plan.cg) - 0.7) / 0.65;
   FL.routeAc = (G, r) => G.fleet.filter(a => a.route === r.id);
   FL.routeFreq = (G, r) => FL.routeAc(G, r).reduce((s, a) => s + (a.status !== 'delivery' ? a.freq : 0), 0);
 
@@ -102,7 +103,9 @@ E.FL = (() => {
     const windK = (t.spd) / Math.max(t.spd * 0.6, t.spd + wind * (t.prop ? 0.7 : 1));
     const loadK = 0.9 + 0.16 * (paxN * 0.1 + cargo) / Math.max(1, t.payloadMax);
     const extra = { min: 0.0, std: 0.04, cons: 0.09 }[r.plan.fuel];
-    let fuelKg = t.burn * r.d * windK * loadK * ff * (1 + extra * 0.035 * hours) + t.burn * 120 * (t.engines / 2);
+    // centro de gravedad: el óptimo (≈29% MAC) ahorra hasta 1,2% de combustible frente a un CG muy adelantado
+    const cgK = 1 + FL.cgPenalty(r);
+    let fuelKg = (t.burn * r.d * windK * loadK * ff * (1 + extra * 0.035 * hours) + t.burn * 120 * (t.engines / 2)) * cgK;
     let fuelP = E.EC.fuelPrice(G, o);
     let fuelCost = fuelKg * fuelP;
     if (r.plan.tank && out) {

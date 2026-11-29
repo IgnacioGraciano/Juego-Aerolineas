@@ -26,7 +26,7 @@ Primeros pasos dentro del juego:
 
 - **Flota**: 117 tipos de 27 fabricantes, desde 1958 hasta 2027 (F27, DC-9, 727, 747, Concorde, Tu-154, A320neo, 787, A350, C919, entre otros). Se desbloquean por año. Compra nueva con fila de entrega, leasing, financiación, mercado de segunda mano, venta, reconfiguración de cabina (económica, premium, business, primera, suites) y densidad de asientos, mejoras (winglets, TCAS, EGPWS, autoland CAT III, kit ETOPS, hushkit) y chequeos A, C, D y de motor.
 - **Red**: 251 aeropuertos reales con población, perfil de negocios y turismo, tamaño, pista, congestión, niebla y viento. Negociación de slots, bases secundarias, licencias domésticas e internacionales, ETOPS según distancia real a aeropuertos alternativos.
-- **Demanda y precios**: modelo de gravedad con crecimiento por época, estacionalidad, reparto por clase, elasticidad, competidores que reaccionan a tus tarifas, precios por temporada y precio automático.
+- **Demanda y precios**: modelo de gravedad con crecimiento por época, estacionalidad, reparto por clase, elasticidad, competidores que reaccionan a tus tarifas, precios por temporada, precio automático y precio sugerido por clase (o en toda la red de un toque).
 - **Finanzas**: estado de resultados por categoría, préstamos con calificación crediticia, impuestos, cobertura de combustible, seguros, inflación con deuda indexada, salida a bolsa, emisión y recompra de acciones.
 - **Personal**: pilotos, tripulantes, mecánicos y personal de tierra con salarios por región, contratación con experiencia o cadetes, fatiga, moral, gremios y huelgas.
 - **Planificación de vuelo**: índice de costo, política de combustible, tankering, aeropuerto alternativo, peso y balance con centro de gravedad.

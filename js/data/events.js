@@ -59,7 +59,8 @@ E.HIST = [
     fx: G => { E.X.mod(G, { k: 'grounded', scope: { types: ['B38M', 'B3XM'] }, days: 630, label: 'Suspensión del 737 MAX' }); } },
   { id: 'covid20', y: 2020, m: 2, d: 11, kicker: 'Pandemia', head: 'La OMS declara la pandemia de COVID-19',
     text: 'Cierres de fronteras en todo el mundo. La demanda cae más de un 85%. Habrá que estacionar aviones, renegociar leasings y decidir qué hacer con el personal.',
-    fx: G => { E.X.mod(G, { k: 'demand', v: 0.12, days: 100, label: 'Confinamientos' }); E.X.mod(G, { k: 'demand', v: 0.4, days: 290, label: 'Pandemia' }); E.X.mod(G, { k: 'demand', v: 0.7, days: 650, label: 'Recuperación lenta' }); E.X.mod(G, { k: 'demand', v: 0.9, days: 1000, label: 'Recuperación' }); E.X.queue(G, 'furlough'); } },
+    // fases encadenadas (los modificadores se multiplican): 8% de la demanda 4 meses, 22% hasta el día 300, 40% hasta el 480, 62% hasta el 700 y 85% hasta el 1000
+    fx: G => { E.X.mod(G, { k: 'demand', v: 0.85, days: 1000, label: 'Recuperación' }); E.X.mod(G, { k: 'demand', v: 0.73, days: 700, label: 'Recuperación lenta' }); E.X.mod(G, { k: 'demand', v: 0.645, days: 480, label: 'Segunda ola' }); E.X.mod(G, { k: 'demand', v: 0.55, days: 300, label: 'Pandemia' }); E.X.mod(G, { k: 'demand', v: 0.364, days: 120, label: 'Confinamientos' }); E.X.queue(G, 'furlough'); } },
   { id: 'ukr22', y: 2022, m: 1, d: 24, kicker: 'Guerra', head: 'Rusia invade Ucrania: se cierran espacios aéreos',
     text: 'Se cierra el espacio aéreo ucraniano y las sanciones excluyen a Rusia. El combustible se dispara.',
     fx: G => { E.X.mod(G, { k: 'closed', scope: { ccs: ['UA', 'RU'] }, days: 99999, label: 'Espacio aéreo cerrado' }); } }

@@ -10,7 +10,8 @@ E.CT = (() => {
     { n: 'Feria del libro', k: 'Cultura', y: 1950 }, { n: 'Salón aeronáutico', k: 'Negocios', y: 1950, m: [5, 6] }, { n: 'Conferencia tecnológica', k: 'Negocios', y: 1985 }
   ];
   CT.init = (G) => { G.ct = { offers: [], active: [], next: G.t + 24 * U.randi(8, 14), done: 0, failed: 0, streak: 0, best: 0 }; return G.ct; };
-  const scale = (G) => E.X.scale(G);
+  // base de los premios: crece con la facturación, pero menos que proporcional (una aerolínea grande no recibe fortunas)
+  const scale = (G) => 120e3 * G.econ.cpi * Math.pow(Math.max(0.6e6 * G.econ.cpi, E.X.scale(G)) / (1e6 * G.econ.cpi), 0.6);
   const nice = (v) => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1)); return Math.round(v / p) * p; };
   CT.bonus = (G) => 1 + 0.1 * Math.min(5, G.ct.streak);
   CT.list = (G) => G.ct ? G.ct.offers.concat(G.ct.active) : [];
@@ -30,7 +31,7 @@ E.CT = (() => {
     const ev = U.pick(EVENTS.filter(e => e.y <= U.year(G.t) && (!e.m || e.m.includes(mo))));
     const days = U.randi(14, 28);
     const need = U.clamp(Math.round(days / 7 * U.randi(3, 5)), 4, 20);
-    const reward = nice(scale(G) * (0.1 + need * 0.008));
+    const reward = nice(scale(G) * (0.8 + need * 0.06));
     return { kind: 'event', title: `${ev.n} en ${ap.city}`, tag: ev.k, iata: ap.iata, need, days, reward, rep: 1.5,
       text: `Durante ${days} días la demanda hacia ${ap.city} sube 50%. El comité organizador paga ${U.money(reward)} si operás ${need} vuelos desde o hacia ${ap.iata}.`, boost: 1.5 };
   };
@@ -42,7 +43,7 @@ E.CT = (() => {
     if (wk < 50) return null;
     const days = U.randi(21, 35);
     const need = nice(wk * days / 7 * U.rand(1.12, 1.25));
-    const reward = nice(scale(G) * 0.16);
+    const reward = nice(scale(G) * 1.3);
     const co = U.pick(['Una petrolera', 'Un banco', 'Una automotriz', 'Una minera', 'Un laboratorio', 'Una cadena hotelera', 'Una constructora']);
     return { kind: 'corp', title: `Contrato corporativo ${r.a}–${r.b}`, tag: 'Negocios', iata: r.b, key: r.key, a: r.a, b: r.b, need, days, reward, rep: 1, penalty: nice(reward * 0.25),
       text: `${co} quiere mover a su gente entre ${E.AP[r.a].city} y ${E.AP[r.b].city}: ${U.n0(need)} pasajeros en ${days} días (hoy llevás unos ${U.n0(wk)} por semana). Paga ${U.money(reward)}; si no cumplís, multa de ${U.money(nice(reward * 0.25))}.` };
@@ -51,7 +52,7 @@ E.CT = (() => {
     if (G.stats.flights < 200 || CT.list(G).some(c => c.kind === 'otp')) return null;
     const need = U.clamp(Math.round((Math.max(0.84, G.rep.otp + 0.02)) * 100) / 100, 0.84, 0.95);
     const days = 30;
-    const reward = nice(scale(G) * 0.12);
+    const reward = nice(scale(G) * 1.1);
     return { kind: 'otp', title: 'Sello de puntualidad', tag: 'Reputación', iata: E.X.mainBase(G), need, days, reward, rep: 2,
       text: `Una consultora de viajes premia a las aerolíneas puntuales: terminá los próximos ${days} días con ${U.pct(need)} de puntualidad o más (hoy ${U.pct(G.rep.otp)}). Paga ${U.money(reward)} y mejora tu imagen.` };
   };

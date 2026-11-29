@@ -164,6 +164,42 @@ E.D = (() => {
   D.cargoRate = (G, d) => (0.42 + 220 / Math.max(300, d)) * D.fareEra(U.yearF(G.t)) * 0.7 * G.econ.cpi; // $/t·km
 
   /* ----- Demanda de tu aerolínea en una ruta ----- */
+  // precio sugerido para una clase: el que más ganancia deja, contando lo que cuesta cada pasajero extra
+  // (tasas, catering, distribución) y lo que deja en extras; techo en 160% de la referencia
+  D.marginal = (G, r) => {
+    const ac = E.FL.routeAc(G, r).find(a => a.status !== 'delivery');
+    if (!ac) return { mc: 0, ds: 0.07 };
+    const e = E.FL.legEcon(G, ac, r, true);
+    if (!e.paxN) return { mc: 0, ds: 0.07 };
+    return { mc: (e.paxFees + e.catering - e.anc) / e.paxN, ds: e.ticket ? e.distr / e.ticket : 0.07 };
+  };
+  D.suggestPrice = (G, r, k, mg) => {
+    const d0 = r.dem || D.routeDemand(G, r);
+    if (!d0.cap[k]) return null;
+    const ref = d0.ref[k];
+    const M = mg || D.marginal(G, r);
+    const mc = M.mc * ({ y: 1, p: 1.3, j: 2.2, f: 3 }[k]);
+    let best = null;
+    for (let f = 0.6; f <= 1.601; f += 0.04) {
+      const price = Math.round(ref * f);
+      const c = Object.assign({}, r, { price: Object.assign({}, r.price, { [k]: price }) });
+      const d = D.routeDemand(G, c);
+      const pax = d[k][0] + d[k][1], cap = d.cap[k] / 7 * 2;
+      const sold = Math.min(pax, cap), lf = cap ? sold / cap : 0;
+      // precios muy altos con aviones llenos atraen competidores: un pequeño castigo
+      const score = sold * (price * (1 - M.ds) - mc) * (f > 1.15 && lf > 0.8 ? 0.97 : 1);
+      if (!best || score > best.score) best = { price, lf, rev: sold * price * 7 * 0.95, score, ref };
+    }
+    return best;
+  };
+  D.applySuggested = (G, r) => {
+    let n = 0;
+    const mg = D.marginal(G, r);
+    ['y', 'p', 'j', 'f'].forEach(k => { const s = D.suggestPrice(G, r, k, mg); if (s && s.price !== r.price[k]) { r.price[k] = s.price; n++; } });
+    r.auto = false;
+    D.routeDemand(G, r);
+    return n;
+  };
   D.routeDemand = (G, r) => {
     const A = E.AP[r.a], B = E.AP[r.b];
     const yf = U.yearF(G.t), mo = U.month(G.t);
@@ -336,7 +372,8 @@ E.R = (() => {
     const A = E.AP[a], B = E.AP[b];
     const d = Math.round(U.dist(A, B));
     const ref = E.D.refN(G, d, a, b);
-    const lc = (G.airline.model === 'lcc' || G.airline.model === 'ulcc') ? 0.82 : 1;
+    // las low-cost arrancan algo por debajo de la referencia (con 0,82 la ocupación quedaba clavada en 98%: plata sobre la mesa)
+    const lc = G.airline.model === 'ulcc' ? 0.86 : G.airline.model === 'lcc' ? 0.92 : 1;
     const r = {
       id: U.uid(G, 'r'), a, b, d, key, fn: R.nextFn(G),
       price: { y: Math.round(ref.y * lc), p: Math.round(ref.p), j: Math.round(ref.j), f: Math.round(ref.f) }, cargoP: 1,

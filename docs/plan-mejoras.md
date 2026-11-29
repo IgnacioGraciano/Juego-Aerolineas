@@ -63,3 +63,22 @@ Simulación sin interfaz durante 18 a 30 meses de juego, con estrategia pasiva: 
 - Que el centro de gravedad tenga efecto real o sacarlo.
 - Sorteo de crisis justo y costos automáticos visibles.
 - Modo simple o avanzado en las pantallas más densas.
+
+## Estado
+
+- **Fase 1 · hecha.** Partida rápida, misiones, rutas recomendadas, festejos y resumen mensual. En celular: botones de 44 px, hoja a media altura y deslizar para cerrar.
+- **Fase 2 · hecha.** Contratos con tiempo límite, aerolínea rival, estrellas y récords por escenario, misiones sin fin y resumen de la última sesión.
+- **Fase 3 · hecha.**
+  - **Precio sugerido por clase:** busca la máxima ganancia, contando el costo de cada pasajero extra y lo que deja en extras.
+    - Medido en la simulación (18 meses, red automática): en «Cielos abiertos» pasa de perder $20 M al año a ganar $2 M; en «Tormenta perfecta» suma unos $12 M; en «Charter regional», en promedio de 4 partidas, de $0,64 M a $0,96 M.
+  - **Alertas:** rutas que pierden plata, rutas llenas al tope y gasto de contratación automática.
+  - **Escenarios:**
+    - «Tormenta perfecta»: pandemia por fases más profunda y objetivos nuevos (antes se ganaba sin hacer nada y no se podían conseguir 2 o 3 estrellas).
+    - Low-cost: precio inicial más alto.
+    - «Al borde de la quiebra»: la bienvenida ofrece indexar tarifas y salarios.
+  - **Centro de gravedad con efecto real:** hasta 1,2% de combustible.
+  - **Otros:**
+    - Sorteo de crisis justo.
+    - Premios de contratos y misiones que crecen menos que la facturación.
+    - Usados recomendados cuando no hay aviones libres.
+    - Modo avanzado para el plan de vuelo: apagado en partidas nuevas, encendido en las existentes.

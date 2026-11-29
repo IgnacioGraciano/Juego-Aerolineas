@@ -44,7 +44,7 @@ E.MIS = (() => {
     const k = U.pick(ks.length ? ks : ['fleet']);
     const K = MIS.KINDS[k];
     const g = Object.assign({ kind: k, since: G.t }, K.make(G));
-    g.amt = nice(Math.max(150e3 * G.econ.cpi, E.X.scale(G) * 0.08) * (k === 'month' || k === 'rival' || k === 'region' ? 1.5 : 1));
+    g.amt = nice(150e3 * G.econ.cpi * Math.pow(Math.max(0.6e6 * G.econ.cpi, E.X.scale(G)) / (1e6 * G.econ.cpi), 0.6) * (k === 'month' || k === 'rival' || k === 'region' ? 1.5 : 1));
     G.miss.gen = g; G.miss.lastKind = k;
     return g;
   };
@@ -65,7 +65,7 @@ E.MIS = (() => {
   MIS.reward = (G, m) => {
     if (m.gen) return m.amt;
     const scn = E.SCN[G.scn] || E.SCN.free;
-    return Math.round(U.clamp(scn.cash * 0.012, 150e3, 4e6) * (m.k || 1) * G.econ.cpi / 1e4) * 1e4;
+    return Math.round(U.clamp(scn.cash * 0.012, 150e3, 1.5e6) * (m.k || 1) * G.econ.cpi / 1e4) * 1e4;
   };
   MIS.progress = (G) => {
     const m = MIS.cur(G); if (!m) return null;
